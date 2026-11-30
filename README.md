@@ -109,7 +109,7 @@ No screen capture, screen-recording permission or continuous screenshot loop is 
 
 ## Contributing
   
-contribute different gorgeous themes or any other things, and help turn it into the No. 1 free radio player someday.
+Contributions are welcome, especially new themes, documentation improvements, and bug reports. When reporting a playback issue, include your macOS version, Radio DIAL version, the affected station, and steps to reproduce the problem. Avoid including private stream URLs or credentials.
 
 Contact me at [rogeryeoh49@gmail.com](mailto:rogeryeoh49@gmail.com).
 

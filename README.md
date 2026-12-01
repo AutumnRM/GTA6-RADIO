@@ -10,9 +10,8 @@
 <div align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></div>
 
 <h1 align="center">Radio DIAL</h1>
-<p align="center"><strong>Your radio. Your world.</strong></p>
 <p align="center">A free, open-source macOS radio player. Worldwide stations, nostalgic interfaces, modern audio.</p>
-<h3 align="center">No subscriptions. No paywalls. Just radio.</h3>
+<h2 align="center">No subscriptions. No paywalls. Just radio.</h2>
 
 <p align="center">
   <a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/rogeryeoh49-bot/Radio-DIAL?style=flat-square&amp;label=release"></a>

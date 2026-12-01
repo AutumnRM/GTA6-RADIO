@@ -10,9 +10,8 @@
 <div align="center"><a href="README.md">English</a> · <strong>简体中文</strong></div>
 
 <h1 align="center">Radio DIAL</h1>
-<p align="center"><strong>全球电台，自由收听。</strong></p>
 <p align="center">免费开源的 macOS 网络电台播放器。复古界面，现代音频体验。</p>
-<h3 align="center">无需订阅，没有付费墙，只有电台。</h3>
+<h2 align="center">无需订阅，没有付费墙，只有电台。</h2>
 
 <p align="center">
   <a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/rogeryeoh49-bot/Radio-DIAL?style=flat-square&amp;label=release"></a>

@@ -74,6 +74,8 @@ This removes macOS’s quarantine attribute from that copy of the app. If you in
 
 <p align="center"><strong>Switch stations without leaving your current app.</strong></p>
 
+<p align="center"><a href="assets/screenshots/vi-radio-hud.webp"><img src="assets/screenshots/vi-radio-hud.webp" width="100%" alt="VI radio full-screen selector with upcoming HUD"></a><br><sub>Upcoming VI radio HUD · development preview</sub></p>
+
 ![VI radio keyboard controls: Option + Q opens the selector; grave, Tab and left/right arrows browse stations; W cycles HUD pages; up/down arrows switch categories.](assets/keyboard-controls.svg)
 
 > The diagram previews the upcoming HUD controls. In the current release, W is not assigned to HUD navigation and the up/down arrows also browse stations.

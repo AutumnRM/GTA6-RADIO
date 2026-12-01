@@ -22,24 +22,7 @@ Radio DIAL 是一款 macOS 应用，可以收听全球网络电台和播客。�
 - **程序坞图标：** 在 macOS 26 及以上版本，浅色和深色图标会跟随系统外观自动切换，即使 Radio DIAL 已退出。
 - **使用统计：** 在「设置 → 隐私」管理是否分享统计数据。新安装默认开启分享，升级会沿用原有设置。
 
-[查看完整的 2.2.2 发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.2.2)
-
-## v2.2.1 更新内容
-
-- **Self Radio** 可以跟随其他应用的音频，并将播放控制交还给支持的播放器。
-- **交互式入门引导** 介绍播放器、VI radio 快捷键和可选权限，可以从设置重新打开。
-- **Cover Flow 和曲目信息** 支持更多封面格式，并改进了曲库匹配。
-
-[查看完整的 2.2.1 发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.2.1)
-
-## v2.2.0 更新内容
-
-- **VI radio** 是受 GTA VI 启发的全局电台选择器。按住 **Option + Q**，滑动浏览一排电台标志，在其他应用里也能切台。
-- 支持立即播放或确认后播放，并提供标志预加载、收藏星标、加载指示、短提示音和触控板触感反馈。
-- 播放、录音、音量、静音和迷你播放器的快捷键均可自定义，支持单项重置或全部重置。
-- 可以保存默认的电台国家或地区，并恢复上次使用的音源。
-
-[查看完整的 2.2.0 发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.2.0) · [所有版本](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases)
+[查看完整的 2.2.2 发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.2.2) · [所有版本](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases)
 
 ## 在 Mac 上安装
 
@@ -133,6 +116,8 @@ python3.12 -m venv "$HOME/Library/Application Support/Radio Dial/Recognition"
 ### 通过 Sparkle 发布更新
 
 Radio DIAL 使用 Sparkle 检查更新。「通用」设置中的选项控制是否自动下载和安装。关闭该选项后，应用仍会自动检查更新。分发首个支持 Sparkle 的版本前，请先将 `appcast.xml` 发布到仓库的 `main` 分支。现有用户需要先安装一次该版本，之后才能收到 Sparkle 更新。
+
+每次发布时，中英文 README 的更新内容仅保留最新正式版本，历史版本通过 GitHub Releases 查看。
 
 以后每次发布新版本时，都要递增 `Info.plist` 里的 `CFBundleShortVersionString` 和数字版的 `CFBundleVersion`。将发布说明写成 HTML 片段，再运行 `./prepare-update.sh path/to/notes.html`。把生成的 ZIP 上传到对应的 GitHub Release，待 ZIP 可下载后，再将生成的 `appcast.xml` 发布到 `main`。Sparkle 签名密钥保存在 macOS 钥匙串的 `org.radiodial.macos` 账户下。请安全备份私钥，切勿提交到仓库。对外发布前，请从已安装的较旧 Sparkle 版本实际测试一次更新。
 

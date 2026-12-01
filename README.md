@@ -22,24 +22,7 @@ Radio DIAL is a macOS app for listening to internet radio and podcasts worldwide
 - **Dock icon:** Light and dark artwork follow automatic icon appearance on macOS 26 and later, including when Radio DIAL is closed.
 - **Usage statistics:** Manage sharing in Settings → Privacy. New installations start with sharing enabled, and existing preferences carry over.
 
-[Read the full 2.2.2 release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.2.2)
-
-## What’s new in v2.2.1
-
-- **Self Radio** can follow audio from other apps and hand playback back to supported players.
-- **Interactive setup** introduces the player, VI Radio shortcuts and optional permissions. Replay it from Settings.
-- **Cover Flow and track metadata** handle more artwork formats and improve catalog matching.
-
-[Read the full 2.2.1 release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.2.1)
-
-## What’s new in v2.2.0
-
-- **VI radio**, a GTA VI–inspired global radio selector: hold **Option + Q**, browse a sliding row of station logos, and switch stations from another app.
-- Immediate or confirmation-based playback, preloaded logos, favorite stars, loading indicators, a short selection sound and trackpad haptics.
-- Customizable shortcuts for playback, recording, volume, mute and the mini player, with individual resets and Reset All.
-- A saved default station country and restoration of the last source.
-
-[Read the full 2.2.0 release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.2.0) · [All releases](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases)
+[Read the full 2.2.2 release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.2.2) · [All releases](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases)
 
 ## Install on Mac
 
@@ -133,6 +116,8 @@ python3.12 -m venv "$HOME/Library/Application Support/Radio Dial/Recognition"
 ### Sparkle update releases
 
 Radio Dial uses Sparkle for update checks. The General settings option controls automatic download and installation; automatic checks remain enabled when it is off. Before distributing the first Sparkle-enabled version, publish `appcast.xml` on the repository's `main` branch. Existing installations need to install that version once before they can receive Sparkle updates.
+
+Keep only the latest published version in the What's new section of both READMEs; link to GitHub Releases for older versions.
 
 For every later release, increment both `CFBundleShortVersionString` and the numeric `CFBundleVersion` in `Info.plist`. Write release notes as an HTML fragment, then run `./prepare-update.sh path/to/notes.html`. Upload the generated ZIP to the matching GitHub release and publish the generated `appcast.xml` to `main` only after the ZIP is available. The Sparkle signing key is stored in the macOS Keychain under account `org.radiodial.macos`; preserve a secure backup of this private key. Never commit it to the repository. Build and test the update from an older installed Sparkle-enabled release before announcing it.
 

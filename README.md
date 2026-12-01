@@ -11,9 +11,34 @@
 
 # Radio DIAL
 
-Radio DIAL is a macOS app for listening to internet radio and podcasts worldwide. It includes different themes, live audio visualizers, recording and scheduling, a sleep timer, alarms, and song/lyrics identification. 
+I wanted a radio player that felt like a radio, not another subscription service. So I built Radio DIAL: a free, open-source macOS radio player that brings together worldwide internet radio, nostalgic interfaces, and modern audio features.
 
-**ALL FREE**. It is impossible to find a pure radio player that doesn't ask you to spend money. At least, I've never found one on either iOS or macOS. Yes, so I made a pure radio player to give you access to completely free radio worldwide. Full of features to fit any needs.
+**No subscriptions. No paywalls. Just radio.**
+
+<p align="center">
+  <a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/rogeryeoh49-bot/Radio-DIAL?style=flat-square&amp;label=release"></a>
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-555555?style=flat-square">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3DA65B?style=flat-square"></a>
+  <img alt="Free" src="https://img.shields.io/badge/price-free-3DA65B?style=flat-square">
+</p>
+
+<p align="center"><a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest"><img alt="Download for macOS" src="https://img.shields.io/badge/DOWNLOAD%20FOR%20macOS-24292f?style=for-the-badge&amp;logo=apple&amp;logoColor=white"></a></p>
+
+<p align="center">Apple Silicon &amp; Intel · macOS 14 or later</p>
+
+[Install](#install-on-mac) · [User guide](#using-radio-dial) · [VI radio](#vi-radio-selector) · [Privacy](#privacy) · [All releases](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases)
+
+## Features
+
+| Feature | What it does |
+| --- | --- |
+| **Worldwide radio & podcasts** | Explore internet radio stations and podcasts around the world, with favorites and playlists. |
+| **VI radio** | A GTA-inspired full-screen radio selector with global shortcuts and trackpad feedback. |
+| **FR-01 Receiver** | Retro AM/FM-style tuning, US city selection, and favorite presets. |
+| **Cover Flow** | Browse station and album artwork in a visual carousel. |
+| **Self Radio** | Follow music playing in other apps, with supported metadata and artwork. |
+| **Recording & scheduling** | Record in MP3, WAV, FLAC or Ogg; schedule recordings and set alarms or sleep timers. |
+| **Audio & discovery** | Equalizer presets, live audio visualizers, song and lyrics identification, and optional Last.fm and Discord integration. |
 
 ## What’s new in v2.2.2
 
@@ -46,80 +71,53 @@ This removes macOS’s quarantine attribute from that copy of the app. If you in
 
 ## Using Radio DIAL
 
-**Settings → Shortcuts** lets you change playback, recording, volume, mute and mini-player shortcuts. Click a key to record a new binding; use its Reset button or Reset All to restore defaults. These shortcuts apply while Radio Dial is active. The VI radio global shortcut is configured separately in its own settings tab.
-
-- Select a station to play it. Right-click rows for stream tests, favorites, podcast downloads and other actions.
-- Use the record button to choose MP3, WAV, FLAC or Ogg, with optional splitting when the stream supplies new track metadata.
-- Use the top-right menu for the sleep timer, schedules, playlists and Settings. Themes and equalizer presets are under Player, and Stream Monitor is under Network.
-- Choose the FR-01 Receiver theme for AM/FM tuning, a US city selector, and four presets drawn from your favorite stations.
-- Keep the app running and the Mac awake for scheduled actions. Radio Dial does not wake a sleeping Mac.
-- Last.fm and Discord require your own service credentials or application ID in Settings.
-- Settings and downloaded podcasts live under `~/Library/Application Support/Radio Dial`. The default recording folder is `~/Music/Radio Dial`.
+- Select a station to play it. Right-click for stream tests, favorites, podcast downloads and other actions.
+- Use the record button to choose a format and optional track-based splitting when metadata is available.
+- Open the top-right menu for the sleep timer, schedules, playlists and Settings.
+- In **Settings → Player**, preview themes and choose equalizer presets. Stream Monitor is under Network.
+- In **Settings → Shortcuts**, customize playback, recording, volume, mute and mini-player keys, or restore defaults.
+- Keep the app running and your Mac awake for scheduled actions. Radio DIAL does not wake a sleeping Mac.
+- Settings and downloaded podcasts are stored in `~/Library/Application Support/Radio Dial`; recordings default to `~/Music/Radio Dial`.
 
 ### VI radio selector
+
+A GTA-inspired way to browse radio without leaving your current app.
 
 ![VI radio keyboard controls: Option + Q opens the selector; grave, Tab and left/right arrows browse stations; W cycles HUD pages; up/down arrows switch categories.](assets/keyboard-controls.svg)
 
 > The diagram previews the upcoming HUD controls. In the current release, W is not assigned to HUD navigation and the up/down arrows also browse stations.
 
-The global shortcut works from any app. In the default hold mode, navigating immediately plays the selected station; releasing the shortcut closes the full-screen selector. Favorites appear first and display a gold star to the left of the station name; a loading spinner appears on the right while connecting. VI radio uses a short selection tone and trackpad haptics instead of loading static; favorite stations give stronger feedback. Turn Off pauses playback and closes the selector. Song titles and artists appear on separate lines with matching typography. The current station remains available.
+Hold the global shortcut from any app to open the selector. In default hold mode, browsing plays the selected station immediately and releasing the shortcut closes the overlay. Favorites appear first with a gold star, and station changes give audible and trackpad feedback.
 
-#### Shortcuts and playback modes
+**Settings → VI radio** lets you customize the global shortcut and navigation keys, use press-to-toggle mode, or require confirmation with Space, Return or a logo click. Shift-Tab also browses backward. In confirmation mode, closing without confirming preserves playback. Turn Off pauses playback and closes the selector.
 
-In **Settings → VI radio**, enable or disable the global shortcut, record a custom shortcut, or choose toggle mode. Station switching can play immediately (the default) or wait for Space, Return or a logo click. In confirmation mode, releasing the opening shortcut closes without confirming the preview. In press mode, press the shortcut once to open and again to close without changing playback; Return or click confirms a station.  
+The native shortcut does not require Accessibility or Input Monitoring permission. You can also open VI radio from View or Themes. Full-screen and Spaces support is subject to macOS restrictions.
 
-#### Navigation and artwork
-
-Shift-Tab also browses backward. Previous/next keys are customizable in VI radio settings. Navigation hints appear after 5 seconds without key presses, clicks or scrolling. The hints hide again on those actions. Moving the mouse does not reset the timer. Caps Lock can still be assigned as a custom navigation key and retains its normal macOS behavior. Station logos preload around the current selection and stay cached between openings. You can also open the selector from **View** or the **VI radio** card in Themes.
-
-#### macOS compatibility
-
-The shortcut uses native macOS hotkey registration and requires no Accessibility or Input Monitoring permission. If another app or macOS has reserved the shortcut, choose another combination; the View and Themes entries remain available. The overlay opens on the screen containing the pointer and can join Spaces and full-screen apps where macOS permits it; protected system screens are excluded.
-
-## In development
-
-These updates are available on the [`main` branch](https://github.com/rogeryeoh49-bot/Radio-DIAL/tree/main).
-
-### Interactive getting-started tour
-
-The guided tour opens automatically for a new installation. Finish or skip it once, or replay it from **Help → Getting Started…** or **Settings → General → Getting Started…**. The tour points out station search, themes, Cover Flow controls, and Self Radio settings. It shows the VI radio shortcut in a full-screen prompt and lets you practice switching stations without interrupting playback.
+[More about VI radio navigation and background](docs/VI_RADIO.md)
 
 ### Self Radio
 
-Self Radio displays music playing in other apps using real system-audio activity. Enable **Settings → Self Radio**: external music stops the radio stream and selects Self Radio; starting a station first pauses other music. Music/Spotify can supply song information and artwork, with the original black Self Radio logo as fallback. System audio detection requires macOS 14.2+ and System Audio Recording permission; Music/Spotify may also request Automation access. A private macOS media-control fallback helps with browsers but cannot control every application. See [Self Radio implementation and limitations](SELF_RADIO.md).
+Enable **Settings → Self Radio** to follow audio from other apps. Music and Spotify can provide track information and artwork. System audio detection requires macOS 14.2+ and System Audio Recording permission; supported players may also request Automation access. See [implementation and limitations](SELF_RADIO.md).
 
-### VI radio backdrop
+### Getting started
 
-VI radio uses a live, full-window dark HUD material behind a separate black dimming layer. Settings → VI radio includes independent Blur strength and Darkness sliders, a live preview, and Reset background. Both values are remembered across launches; the defaults are 100% material strength and 0% darkness. Blur strength blends the native material with the desktop rather than setting a Gaussian radius. Station artwork and text stay in an independent, sharp foreground layer. Opening and closing use a 220 ms transition; Reduce Motion disables the foreground scale effect.
+The interactive tour introduces station search, themes, Cover Flow and VI radio controls. Replay it via **Help → Getting Started…** or **Settings → General → Getting Started…**.
 
-No screen capture, screen-recording permission or continuous screenshot loop is used. The blur strength belongs to macOS's native material and cannot be set to an exact Gaussian radius. Its appearance can vary with the macOS version and accessibility settings; Reduce Transparency may make the background opaque. This is the permission-free native implementation, not a guaranteed 30–50-point Gaussian defocus.
+## Privacy
 
-## Contributing
-  
-Contributions are welcome, especially new themes, documentation improvements, and bug reports. When reporting a playback issue, include your macOS version, Radio DIAL version, the affected station, and steps to reproduce the problem. Avoid including private stream URLs or credentials.
+Usage statistics sharing is enabled by default for new installations; existing preferences carry over. Manage it in **Settings → Privacy**. See [Privacy & usage statistics](docs/PRIVACY.md) for details about the data sent and how to disable sharing.
 
-Contact me at [rogeryeoh49@gmail.com](mailto:rogeryeoh49@gmail.com).
+## Development & contributing
 
-### Build and run
+Contributions, especially new themes, documentation improvements and bug reports, are welcome. Include your macOS and Radio DIAL versions, the affected station and reproduction steps when reporting playback issues. Avoid sharing private stream URLs or credentials.
 
-Run `./build.sh` with Xcode 26 or later selected as the developer toolchain. The build compiles the light and dark Dock icons for macOS 26 and later. It builds and locally signs `build/Radio Dial.app` for the current Mac. Use `./build.sh --universal` to build for Apple silicon and Intel. For a source build, install FFmpeg with Homebrew or set `FFMPEG_PATH`.
+- [Build from source](docs/BUILD.md)
+- [Release process](docs/RELEASING.md)
+- [VI radio implementation and controls](docs/VI_RADIO.md)
+- [Self Radio implementation](SELF_RADIO.md)
+- [Report an issue](https://github.com/rogeryeoh49-bot/Radio-DIAL/issues)
 
-Use `./build.sh --debug` or `RADIO_DIAL_USAGE_URL= ./build.sh` for development builds without the shared usage endpoint.
-
-Song identification can use the optional recognition environment. Install it with the two commands below. Without it, the app tries ShazamKit, which requires catalog access in the app’s signing configuration.
-
-```sh
-python3.12 -m venv "$HOME/Library/Application Support/Radio Dial/Recognition"
-"$HOME/Library/Application Support/Radio Dial/Recognition/bin/python" -m pip install shazamio==0.8.1 truststore==0.10.4
-```
-
-### Sparkle update releases
-
-Radio Dial uses Sparkle for update checks. The General settings option controls automatic download and installation; automatic checks remain enabled when it is off. Before distributing the first Sparkle-enabled version, publish `appcast.xml` on the repository's `main` branch. Existing installations need to install that version once before they can receive Sparkle updates.
-
-Keep only the latest published version in the What's new section of both READMEs; link to GitHub Releases for older versions.
-
-For every later release, increment both `CFBundleShortVersionString` and the numeric `CFBundleVersion` in `Info.plist`. Write release notes as an HTML fragment, then run `./prepare-update.sh path/to/notes.html`. Upload the generated ZIP to the matching GitHub release and publish the generated `appcast.xml` to `main` only after the ZIP is available. The Sparkle signing key is stored in the macOS Keychain under account `org.radiodial.macos`; preserve a secure backup of this private key. Never commit it to the repository. Build and test the update from an older installed Sparkle-enabled release before announcing it.
+Contact: [rogeryeoh49@gmail.com](mailto:rogeryeoh49@gmail.com).
 
 ## License
 

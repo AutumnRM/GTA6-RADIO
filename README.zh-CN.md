@@ -11,9 +11,34 @@
 
 # Radio DIAL
 
-Radio DIAL 是一款 macOS 应用，可以收听全球网络电台和播客。它提供多种主题、实时音频可视化、录音和定时任务、睡眠定时器、闹钟，以及歌曲和歌词识别。
+我想要的是一款真正有收音机感觉的播放器，而不是又一个订阅服务。于是我做了 Radio DIAL：一款免费、开源的 macOS 网络电台播放器，将全球电台、复古界面和现代音频功能结合在一起。
 
-**全部免费。** 我一直想找一款不用付费的纯电台播放器，至少在 iOS 和 macOS 上，我自己一直没找到。于是我就做了一个。你可以免费收听世界各地的电台，也可以按自己的习惯使用各种功能。
+**无需订阅，没有付费墙，只有电台。**
+
+<p align="center">
+  <a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/rogeryeoh49-bot/Radio-DIAL?style=flat-square&amp;label=release"></a>
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-555555?style=flat-square">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3DA65B?style=flat-square"></a>
+  <img alt="Free" src="https://img.shields.io/badge/price-free-3DA65B?style=flat-square">
+</p>
+
+<p align="center"><a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest"><img alt="Download for macOS" src="https://img.shields.io/badge/DOWNLOAD%20FOR%20macOS-24292f?style=for-the-badge&amp;logo=apple&amp;logoColor=white"></a></p>
+
+<p align="center">Apple 芯片与 Intel · macOS 14 或更新版本</p>
+
+[安装](#在-mac-上安装) · [使用教程](#使用-radio-dial) · [VI radio](#vi-radio-电台选择器) · [隐私](#隐私) · [所有版本](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases)
+
+## 核心功能
+
+| 功能 | 介绍 |
+| --- | --- |
+| **全球电台与播客** | 探索世界各地的网络电台和播客，支持收藏与播放列表。 |
+| **VI radio** | GTA 风格的全屏电台选择器，支持全局快捷键与触控板反馈。 |
+| **FR-01 Receiver** | 复古 AM/FM 调谐界面、美国城市选择及收藏预设。 |
+| **Cover Flow** | 以封面浏览方式展示电台标志和专辑封面。 |
+| **Self Radio** | 跟随其他应用播放的音乐，并在支持时显示曲目信息和封面。 |
+| **录音与定时任务** | 支持 MP3、WAV、FLAC、Ogg 录音、定时录制、闹钟和睡眠定时。 |
+| **音频与音乐探索** | 均衡器预设、实时音频可视化、歌曲与歌词识别，以及可选的 Last.fm 和 Discord 集成。 |
 
 ## v2.2.2 更新内容
 
@@ -46,80 +71,53 @@ xattr -dr com.apple.quarantine "$HOME/Applications/Radio Dial.app"
 
 ## 使用 Radio DIAL
 
-在 **设置 → 快捷键** 中可以修改播放、录音、音量、静音和迷你播放器的快捷键。点击某项快捷键即可录制新的组合键，可用该项的 Reset 或 Reset All 恢复默认设置。这些快捷键在 Radio DIAL 处于活动状态时生效。VI radio 的全局快捷键在其专用设置页单独配置。
-
-- 选择电台即可播放。右键点击列表项，可以测试音频流、收藏或下载播客等。
-- 点击录音按钮可选择 MP3、WAV、FLAC 或 Ogg。如果音频流提供曲目更新信息，还可以按曲目分段录制。
-- 右上角菜单提供睡眠定时、定时任务、播放列表和设置。在「播放器」（Player）下可以找到主题与均衡器预设，在「网络」（Network）下可以找到音频流监视器（Stream Monitor）。
-- 选择 FR-01 Receiver 主题可以使用 AM/FM 调谐、选择美国城市，并从收藏中选出四个预设电台。
-- 定时任务需要应用保持运行、Mac 保持唤醒。Radio DIAL 无法唤醒睡眠中的 Mac。
-- Last.fm 和 Discord 需要在设置中填写你自己的服务凭据或应用 ID。
-- 设置和已下载的播客保存在 `~/Library/Application Support/Radio Dial`。默认录音文件夹为 `~/Music/Radio Dial`。
+- 选择电台即可播放；右键可测试音频流、收藏或下载播客。
+- 录音按钮支持选择格式，并在有曲目信息时按曲目分段。
+- 右上角菜单提供睡眠定时器、定时任务、播放列表和设置。
+- 在「设置 → 播放器」预览主题与均衡器预设；音频流监视器位于「网络」。
+- 在「设置 → 快捷键」修改播放、录音、音量、静音和迷你播放器按键，也可恢复默认设置。
+- 定时任务需保持应用运行及 Mac 唤醒，应用无法唤醒睡眠中的 Mac。
+- 设置和已下载的播客保存在 `~/Library/Application Support/Radio Dial`，默认录音目录为 `~/Music/Radio Dial`。
 
 ### VI radio 电台选择器
+
+在不离开当前应用的情况下，体验 GTA 风格的电台切换。
 
 ![VI radio 键盘操作：Option + Q 打开选择器，反引号、Tab 和左右方向键切换电台，W 循环切换 HUD 页面，上下方向键切换类别。](assets/keyboard-controls.svg)
 
 > 图中展示了即将推出的 HUD 操作方式。目前发布的版本中，W 尚未用于 HUD 页面切换，上下方向键仍用于切换电台。
 
-全局快捷键在任何应用中均可使用。在默认的按住模式下，切换到某个电台时会立即播放，松开快捷键就会关闭全屏选择器。收藏电台排在最前面，名称左侧有金色星标，连接时右侧会显示加载动画。选择电台时会有短提示音和触控板触感反馈，取代加载时的静电杂音，收藏电台的反馈更强。选择「Turn Off」会暂停播放并关闭选择器。歌名和艺人分行显示，使用一致的排版。当前电台仍可选择。
+在任何应用中按住全局快捷键即可打开选择器。默认按住模式下，切台立即播放，松开快捷键即关闭界面。收藏电台置顶并显示金色星标，切台伴有提示音与触控板反馈。
 
-#### 快捷键和播放模式
+在「设置 → VI radio」中可以自定义全局快捷键和导航键，选择按键切换模式，或使用空格、回车及点击标志确认播放。Shift + Tab 也可向后浏览。确认模式下，未确认便关闭界面会保留原播放状态。Turn Off 会暂停播放并关闭选择器。
 
-在 **设置 → VI radio** 中，可以开关全局快捷键、录制自定义组合键，或选择切换模式。切台可以立即播放（默认），也可以等按下空格、回车或点击标志后再播放。在确认模式下，松开用于打开选择器的快捷键会关闭界面，预览中的电台不会被选中。在按键切换模式下，按一次打开，再按一次关闭，原有播放不受影响。用回车或点击确认电台。
+原生快捷键无需辅助功能或输入监控权限，也可以从视图菜单或主题设置打开 VI radio。全屏与桌面空间支持取决于 macOS 系统限制。
 
-#### 浏览和电台标志
-
-Shift + Tab 也可向后浏览。前进和后退键可在 VI radio 设置中修改。连续 5 秒没有按键、点击或滚动时会显示导航提示，执行其中任一操作后提示会再次隐藏。移动鼠标不会重置计时。Caps Lock 可设为自定义导航键，并保留 macOS 原有行为。选择器会预加载当前电台附近的标志，并在关闭后保留缓存。你也可以通过 **View（视图）** 菜单或主题设置里的 **VI radio** 卡片打开选择器。
-
-#### macOS 兼容性
-
-快捷键使用 macOS 原生注册机制，无需辅助功能或输入监控权限。如果组合键已被其他应用或 macOS 占用，可以换一个，也可以继续从 View 菜单或主题设置打开选择器。界面在鼠标指针所在的屏幕上打开。在 macOS 允许的情况下，也可以覆盖其他桌面空间和全屏应用。受保护的系统界面除外。
-
-## 开发中的功能
-
-以下更新可在 [`main` 分支](https://github.com/rogeryeoh49-bot/Radio-DIAL/tree/main)查看。
-
-### 交互式入门引导
-
-新安装后会自动打开入门引导。你可以完成或跳过，也可以通过 **Help → Getting Started…** 或 **Settings → General → Getting Started…** 重新查看。引导会介绍电台搜索、主题、Cover Flow 控件和 Self Radio 设置，还会在全屏提示中展示 VI radio 快捷键，让你练习切台而不中断播放。
+[更多 VI radio 导航及背景说明](docs/VI_RADIO.md#中文)
 
 ### Self Radio
 
-Self Radio 通过实际的系统音频活动检测并显示其他应用正在播放的音乐。在 **设置 → Self Radio** 中启用后，其他应用开始播放音乐时，电台音频会停止并切换到 Self Radio。开始播放电台时，应用会先暂停其他音乐。音乐（Music）和 Spotify 可以提供歌曲信息和封面，取不到封面时会显示原来的黑色 Self Radio 标志。系统音频检测需要 macOS 14.2 或更新版本，以及系统音频录制权限。音乐和 Spotify 也可能要求「自动化」权限。应用还使用 macOS 的私有媒体控制接口作为浏览器的备用方案，能控制的应用有所限制。参见 [Self Radio 的实现与限制](SELF_RADIO.md)。
+在「设置 → Self Radio」开启后，即可跟随其他应用播放的音频。音乐和 Spotify 可提供曲目信息及封面。系统音频检测需要 macOS 14.2 或更新版本及系统音频录制权限，部分播放器也需要自动化权限。参见 [实现与限制](SELF_RADIO.md)。
 
-### VI radio 背景
+### 入门引导
 
-VI radio 使用覆盖整个窗口的实时深色 HUD 材质，上方叠有独立的黑色调暗层。「设置 → VI radio」提供独立的模糊强度和暗度滑块、实时预览和背景重置。两项数值会在应用重启后保留，默认分别为 100% 材质强度和 0% 暗度。模糊强度控制原生材质与桌面画面的混合比例。电台封面和文字位于独立的清晰前景层。打开和关闭时有 220 毫秒的过渡动画，启用「减弱动态效果」会关闭前景缩放。
+交互式引导介绍电台搜索、主题、Cover Flow 和 VI radio 操作。可通过 Help → Getting Started… 或 Settings → General → Getting Started… 重新查看。
 
-背景无需截屏、屏幕录制权限或持续截图。模糊程度由 macOS 原生材质决定，无法指定精确的高斯模糊半径，也无法保证达到 30–50 点的高斯模糊效果。外观可能随 macOS 版本和辅助功能设置而变化，启用「降低透明度」可能使背景变成不透明。
+## 隐私
 
-## 参与贡献
+新安装默认启用使用统计分享，升级沿用原有偏好。可在「设置 → 隐私」关闭。详情见 [隐私与使用统计](docs/PRIVACY.md#中文)。
 
-欢迎贡献你喜欢的主题，或者加入其他功能，一起把 Radio DIAL 做成最好用的免费电台播放器。
+## 开发与贡献
+
+欢迎贡献主题、改进文档或反馈问题。报告播放问题时，请附上 macOS 和 Radio DIAL 版本、电台及复现步骤，不要公开私有音频流地址或凭据。
+
+- [源码构建](docs/BUILD.md#中文)
+- [版本发布流程](docs/RELEASING.md#中文)
+- [VI radio 操作与实现](docs/VI_RADIO.md#中文)
+- [Self Radio 实现](SELF_RADIO.md)
+- [反馈问题](https://github.com/rogeryeoh49-bot/Radio-DIAL/issues)
 
 联系邮箱：[rogeryeoh49@gmail.com](mailto:rogeryeoh49@gmail.com)。
-
-### 构建和运行
-
-将开发工具链设为 Xcode 26 或更新版本后，运行 `./build.sh`。构建脚本会编译用于 macOS 26 及以上版本的浅色和深色程序坞图标，并为当前 Mac 构建及本地签名 `build/Radio Dial.app`。运行 `./build.sh --universal` 可同时支持 Apple 芯片和 Intel。若从源码构建，请通过 Homebrew 安装 FFmpeg，或设置 `FFMPEG_PATH`。
-
-如果开发构建无需连接共享的使用统计端点，可以运行 `./build.sh --debug` 或 `RADIO_DIAL_USAGE_URL= ./build.sh`。
-
-歌曲识别可以使用可选的识别环境。运行下面两条命令即可安装。未安装时，应用会尝试使用 ShazamKit，这要求应用的签名配置有曲库访问权限。
-
-```sh
-python3.12 -m venv "$HOME/Library/Application Support/Radio Dial/Recognition"
-"$HOME/Library/Application Support/Radio Dial/Recognition/bin/python" -m pip install shazamio==0.8.1 truststore==0.10.4
-```
-
-### 通过 Sparkle 发布更新
-
-Radio DIAL 使用 Sparkle 检查更新。「通用」设置中的选项控制是否自动下载和安装。关闭该选项后，应用仍会自动检查更新。分发首个支持 Sparkle 的版本前，请先将 `appcast.xml` 发布到仓库的 `main` 分支。现有用户需要先安装一次该版本，之后才能收到 Sparkle 更新。
-
-每次发布时，中英文 README 的更新内容仅保留最新正式版本，历史版本通过 GitHub Releases 查看。
-
-以后每次发布新版本时，都要递增 `Info.plist` 里的 `CFBundleShortVersionString` 和数字版的 `CFBundleVersion`。将发布说明写成 HTML 片段，再运行 `./prepare-update.sh path/to/notes.html`。把生成的 ZIP 上传到对应的 GitHub Release，待 ZIP 可下载后，再将生成的 `appcast.xml` 发布到 `main`。Sparkle 签名密钥保存在 macOS 钥匙串的 `org.radiodial.macos` 账户下。请安全备份私钥，切勿提交到仓库。对外发布前，请从已安装的较旧 Sparkle 版本实际测试一次更新。
 
 ## 许可证
 

@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://readme-typing-svg.demolab.com/?font=VT323&size=70&duration=5000&pause=8000&color=39FF14&background=000000&center=false&vCenter=true&width=1000&height=80&lines=macOS+%E7%BD%91%E7%BB%9C%E6%94%B6%E9%9F%B3%E6%9C%BA" />
+  <img src="https://readme-typing-svg.demolab.com/?font=VT323&size=70&duration=5000&pause=8000&color=39FF14&background=000000&center=true&vCenter=true&width=1000&height=80&lines=macOS+%E7%BD%91%E7%BB%9C%E6%94%B6%E9%9F%B3%E6%9C%BA" />
 </div>
 
 <div align="center">
@@ -9,11 +9,10 @@
 
 <div align="center"><a href="README.md">English</a> · <strong>简体中文</strong></div>
 
-# Radio DIAL
-
-我想要的是一款真正有收音机感觉的播放器，而不是又一个订阅服务。于是我做了 Radio DIAL：一款免费、开源的 macOS 网络电台播放器，将全球电台、复古界面和现代音频功能结合在一起。
-
-**无需订阅，没有付费墙，只有电台。**
+<h1 align="center">Radio DIAL</h1>
+<p align="center"><strong>全球电台，自由收听。</strong></p>
+<p align="center">免费开源的 macOS 网络电台播放器。复古界面，现代音频体验。</p>
+<h3 align="center">无需订阅，没有付费墙，只有电台。</h3>
 
 <p align="center">
   <a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/rogeryeoh49-bot/Radio-DIAL?style=flat-square&amp;label=release"></a>
@@ -22,23 +21,26 @@
   <img alt="Free" src="https://img.shields.io/badge/price-free-3DA65B?style=flat-square">
 </p>
 
-<p align="center"><a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest"><img alt="Download for macOS" src="https://img.shields.io/badge/DOWNLOAD%20FOR%20macOS-24292f?style=for-the-badge&amp;logo=apple&amp;logoColor=white"></a></p>
+<p align="center"><a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest"><img alt="下载 macOS 版" src="https://img.shields.io/badge/DOWNLOAD%20FOR%20macOS-24292f?style=for-the-badge&amp;logo=apple&amp;logoColor=white"></a></p>
 
-<p align="center">Apple 芯片与 Intel · macOS 14 或更新版本</p>
+<p align="center"><sub>Apple 芯片与 Intel · macOS 14+</sub></p>
 
-[安装](#在-mac-上安装) · [使用教程](#使用-radio-dial) · [VI radio](#vi-radio-电台选择器) · [隐私](#隐私) · [所有版本](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases)
+<p align="center"><a href="#在-mac-上安装">安装</a> · <a href="#vi-radio">VI radio</a> · <a href="docs/USER_GUIDE.md#中文">使用教程</a> · <a href="#隐私">隐私</a> · <a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases">历史版本</a></p>
 
-## 核心功能
+<h2 align="center">核心功能</h2>
 
-| 功能 | 介绍 |
-| --- | --- |
-| **全球电台与播客** | 探索世界各地的网络电台和播客，支持收藏与播放列表。 |
-| **VI radio** | GTA 风格的全屏电台选择器，支持全局快捷键与触控板反馈。 |
-| **FR-01 Receiver** | 复古 AM/FM 调谐界面、美国城市选择及收藏预设。 |
-| **Cover Flow** | 以封面浏览方式展示电台标志和专辑封面。 |
-| **Self Radio** | 跟随其他应用播放的音乐，并在支持时显示曲目信息和封面。 |
-| **录音与定时任务** | 支持 MP3、WAV、FLAC、Ogg 录音、定时录制、闹钟和睡眠定时。 |
-| **音频与音乐探索** | 均衡器预设、实时音频可视化、歌曲与歌词识别，以及可选的 Last.fm 和 Discord 集成。 |
+<table>
+  <tr>
+    <td align="center" width="33%"><strong>全球电台与播客</strong><br>收藏、播放列表</td>
+    <td align="center" width="33%"><strong>VI radio</strong><br>GTA 风格全局切台</td>
+    <td align="center" width="33%"><strong>FR-01 &amp; Cover Flow</strong><br>复古调谐与封面浏览</td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><strong>Self Radio</strong><br>跟随其他应用播放</td>
+    <td align="center" width="33%"><strong>录音与定时</strong><br>多格式录音、闹钟、睡眠定时</td>
+    <td align="center" width="33%"><strong>音频与识别</strong><br>均衡器、可视化、歌曲与歌词</td>
+  </tr>
+</table>
 
 ## v2.2.2 更新内容
 
@@ -69,39 +71,17 @@ xattr -dr com.apple.quarantine "$HOME/Applications/Radio Dial.app"
 
 这条命令会移除这一份应用的 macOS 隔离属性。如果应用装在其他位置，请换成 `Radio Dial.app` 的实际路径，然后再次打开应用。
 
-## 使用 Radio DIAL
+<h2 align="center">VI radio</h2>
 
-- 选择电台即可播放；右键可测试音频流、收藏或下载播客。
-- 录音按钮支持选择格式，并在有曲目信息时按曲目分段。
-- 右上角菜单提供睡眠定时器、定时任务、播放列表和设置。
-- 在「设置 → 播放器」预览主题与均衡器预设；音频流监视器位于「网络」。
-- 在「设置 → 快捷键」修改播放、录音、音量、静音和迷你播放器按键，也可恢复默认设置。
-- 定时任务需保持应用运行及 Mac 唤醒，应用无法唤醒睡眠中的 Mac。
-- 设置和已下载的播客保存在 `~/Library/Application Support/Radio Dial`，默认录音目录为 `~/Music/Radio Dial`。
-
-### VI radio 电台选择器
-
-在不离开当前应用的情况下，体验 GTA 风格的电台切换。
+<p align="center"><strong>不离开当前应用，自由切换电台。</strong></p>
 
 ![VI radio 键盘操作：Option + Q 打开选择器，反引号、Tab 和左右方向键切换电台，W 循环切换 HUD 页面，上下方向键切换类别。](assets/keyboard-controls.svg)
 
 > 图中展示了即将推出的 HUD 操作方式。目前发布的版本中，W 尚未用于 HUD 页面切换，上下方向键仍用于切换电台。
 
-在任何应用中按住全局快捷键即可打开选择器。默认按住模式下，切台立即播放，松开快捷键即关闭界面。收藏电台置顶并显示金色星标，切台伴有提示音与触控板反馈。
+默认按住快捷键打开，松开关闭；在设置中可更换按键与播放模式。
 
-在「设置 → VI radio」中可以自定义全局快捷键和导航键，选择按键切换模式，或使用空格、回车及点击标志确认播放。Shift + Tab 也可向后浏览。确认模式下，未确认便关闭界面会保留原播放状态。Turn Off 会暂停播放并关闭选择器。
-
-原生快捷键无需辅助功能或输入监控权限，也可以从视图菜单或主题设置打开 VI radio。全屏与桌面空间支持取决于 macOS 系统限制。
-
-[更多 VI radio 导航及背景说明](docs/VI_RADIO.md#中文)
-
-### Self Radio
-
-在「设置 → Self Radio」开启后，即可跟随其他应用播放的音频。音乐和 Spotify 可提供曲目信息及封面。系统音频检测需要 macOS 14.2 或更新版本及系统音频录制权限，部分播放器也需要自动化权限。参见 [实现与限制](SELF_RADIO.md)。
-
-### 入门引导
-
-交互式引导介绍电台搜索、主题、Cover Flow 和 VI radio 操作。可通过 Help → Getting Started… 或 Settings → General → Getting Started… 重新查看。
+<p align="center"><a href="docs/VI_RADIO.md#中文">完整 VI radio 教程</a> · <a href="docs/USER_GUIDE.md#中文">所有使用教程</a></p>
 
 ## 隐私
 
@@ -109,15 +89,9 @@ xattr -dr com.apple.quarantine "$HOME/Applications/Radio Dial.app"
 
 ## 开发与贡献
 
-欢迎贡献主题、改进文档或反馈问题。报告播放问题时，请附上 macOS 和 Radio DIAL 版本、电台及复现步骤，不要公开私有音频流地址或凭据。
+[源码构建](docs/BUILD.md#中文) · [发布流程](docs/RELEASING.md#中文) · [Self Radio 实现](SELF_RADIO.md) · [反馈问题](https://github.com/rogeryeoh49-bot/Radio-DIAL/issues)
 
-- [源码构建](docs/BUILD.md#中文)
-- [版本发布流程](docs/RELEASING.md#中文)
-- [VI radio 操作与实现](docs/VI_RADIO.md#中文)
-- [Self Radio 实现](SELF_RADIO.md)
-- [反馈问题](https://github.com/rogeryeoh49-bot/Radio-DIAL/issues)
-
-联系邮箱：[rogeryeoh49@gmail.com](mailto:rogeryeoh49@gmail.com)。
+欢迎贡献主题、文档和代码。反馈播放问题时，请附版本、电台及复现步骤，避免公开私有地址或凭据。
 
 ## 许可证
 

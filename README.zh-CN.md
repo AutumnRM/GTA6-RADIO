@@ -41,14 +41,13 @@
   </tr>
 </table>
 
-## v2.2.2 更新内容
+## v2.3.1 更新内容
 
-- **设置：** 新增侧边栏，更容易找到播放、Self Radio、网络、隐私和快捷键设置。可以直接在「播放器」（Player）设置里预览主题。
-- **Cover Flow：** 透明电台标志保留原有透明度，右上角菜单改为单个省略号图标。
-- **程序坞图标：** 在 macOS 26 及以上版本，浅色和深色图标会跟随系统外观自动切换，即使 Radio DIAL 已退出。
-- **使用统计：** 在「设置 → 隐私」管理是否分享统计数据。新安装默认开启分享，升级会沿用原有设置。
+- **ON DEMAND** 可在 VI RADIO 播放 YouTube 电台，退出选台界面后在悬浮窗继续播放。
+- **播放器主题** 显示当前曲目，支持拖动时间轴和快进快退 15 秒。点 Radio 可以回到常规主题，点播会继续。
+- **悬浮窗** 支持贴边收纳，可在「设置 → VI Radio」分别调整展开和收纳时的不透明度。
 
-[查看完整的 2.2.2 发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.2.2) · [所有版本](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases)
+[查看完整的 2.3.1 发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.1) · [所有版本](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases)
 
 ## 在 Mac 上安装
 

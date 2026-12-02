@@ -1,0 +1,119 @@
+import AppKit
+import ApplicationServices
+import IOKit.hidsystem
+import OSLog
+
+@MainActor
+final class VIOptionVolumeTap {
+    enum Failure: Equatable {
+        case permission, creation, disabled
+
+        var message: String {
+            switch self {
+            case .permission: "Allow Radio Dial in Accessibility to filter Option + volume in VI Radio."
+            case .creation: "macOS did not create the Option + volume event tap."
+            case .disabled: "macOS disabled the Option + volume event tap."
+            }
+        }
+    }
+
+    private let logger = Logger(subsystem: "org.radiodial.macos", category: "VIOptionVolumeTap")
+    private var tap: CFMachPort?
+    private var runLoopSource: CFRunLoopSource?
+    private var mediaSource: CGEventSource?
+    private var onFailure: ((Failure) -> Void)?
+    private static let mediaType = CGEventType(rawValue: 14)!
+    private static let modifiers: CGEventFlags = [.maskAlternate, .maskControl, .maskCommand, .maskShift]
+
+    func start(onFailure: @escaping (Failure) -> Void) {
+        guard tap == nil else { return }
+        let trusted = AXIsProcessTrusted()
+        let canPost = CGPreflightPostEventAccess()
+        guard trusted, canPost else {
+            logger.notice("Permission unavailable: AX trusted=\(trusted), event posting=\(canPost)")
+            onFailure(.permission)
+            return
+        }
+        guard let mediaSource = CGEventSource(stateID: .privateState),
+              let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                  eventsOfInterest: CGEventMask(1) << Self.mediaType.rawValue,
+                  callback: { proxy, type, event, context in
+                      guard let context else { return Unmanaged.passUnretained(event) }
+                      return MainActor.assumeIsolated {
+                          Unmanaged<VIOptionVolumeTap>.fromOpaque(context).takeUnretainedValue()
+                              .receive(proxy: proxy, type: type, event: event)
+                      }
+                  }, userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
+            logger.error("CGEvent.tapCreate returned nil for session event type 14")
+            onFailure(.creation)
+            return
+        }
+        guard let source = CFMachPortCreateRunLoopSource(nil, tap, 0) else {
+            CFMachPortInvalidate(tap)
+            logger.error("Failed to create a run-loop source for the session event tap")
+            onFailure(.creation)
+            return
+        }
+        self.tap = tap
+        self.mediaSource = mediaSource
+        self.runLoopSource = source
+        self.onFailure = onFailure
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+        if !CGEvent.tapIsEnabled(tap: tap) {
+            stop()
+            logger.error("The newly created session event tap is disabled")
+            onFailure(.disabled)
+        }
+    }
+
+    func stop() {
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        if let runLoopSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes) }
+        if let tap { CFMachPortInvalidate(tap) }
+        tap = nil
+        runLoopSource = nil
+        mediaSource = nil
+        onFailure = nil
+    }
+
+    private func receive(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            recover(reason: type)
+            return Unmanaged.passUnretained(event)
+        }
+        guard type == Self.mediaType,
+              event.flags.intersection(Self.modifiers) == .maskAlternate,
+              let original = NSEvent(cgEvent: event), original.subtype.rawValue == 8 else {
+            return Unmanaged.passUnretained(event)
+        }
+        let key = Int32((original.data1 >> 16) & 0xFFFF)
+        let state = (original.data1 >> 8) & 0xFF
+        guard [NX_KEYTYPE_SOUND_UP, NX_KEYTYPE_SOUND_DOWN, NX_KEYTYPE_MUTE].contains(key),
+              state == 0x0A || state == 0x0B,
+              let mediaSource,
+              let replacement = NSEvent.otherEvent(with: .systemDefined, location: original.locationInWindow,
+                  modifierFlags: [], timestamp: original.timestamp, windowNumber: 0, context: nil,
+                  subtype: 8, data1: original.data1, data2: original.data2)?.cgEvent else {
+            return Unmanaged.passUnretained(event)
+        }
+
+        // Preserve the original press, release and repeat payload. Post downstream of this tap.
+        replacement.setSource(mediaSource)
+        replacement.flags = []
+        replacement.tapPostEvent(proxy)
+        return nil
+    }
+
+    private func recover(reason: CGEventType) {
+        guard let tap else { return }
+        logger.notice("Volume tap disabled by macOS (event type \(reason.rawValue))")
+        if AXIsProcessTrusted(), CGPreflightPostEventAccess(), CFMachPortIsValid(tap) {
+            CGEvent.tapEnable(tap: tap, enable: true)
+            if CGEvent.tapIsEnabled(tap: tap) { return }
+        }
+        let report = onFailure
+        stop()
+        report?(.disabled)
+    }
+}

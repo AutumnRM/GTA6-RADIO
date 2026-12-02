@@ -9,6 +9,9 @@ final class NowPlaying {
     private let commands = MPRemoteCommandCenter.shared()
     private weak var dial: DialState?
     private var observation: AnyCancellable?
+    private var onDemandObservation: AnyCancellable?
+    private var onDemandPreferenceObservation: AnyCancellable?
+    private let vi = VIRadioController.shared
     private var artworkURL: URL?
     private var artwork: MPMediaItemArtwork?
     private var artworkLoad: Task<Void, Never>?
@@ -16,19 +19,26 @@ final class NowPlaying {
 
     init(dial: DialState) {
         self.dial = dial
-        register(commands.playCommand) { dial, _ in
+        register(commands.playCommand, video: { vi, _ in vi.youtube.send(.play) }) { dial, _ in
             if dial.playback == .paused || (dial.playback == .stopped && dial.source != nil) {
                 dial.togglePlayback()
             }
         }
-        register(commands.pauseCommand) { dial, _ in
+        register(commands.pauseCommand, video: { vi, _ in vi.onDemandPlayback.pause() }) { dial, _ in
             if dial.playback == .playing || dial.playback == .connecting { dial.togglePlayback() }
         }
-        register(commands.togglePlayPauseCommand) { dial, _ in
+        register(commands.togglePlayPauseCommand, video: { vi, _ in
+            if !vi.onDemandPlayback.wantsToPlay { vi.youtube.send(.play) }
+            else { vi.onDemandPlayback.pause() }
+        }) { dial, _ in
             if dial.playback != .stopped || dial.source != nil { dial.togglePlayback() }
         }
-        register(commands.stopCommand) { dial, _ in dial.stop() }
-        register(commands.changePlaybackPositionCommand) { dial, position in
+        register(commands.stopCommand, video: { vi, _ in vi.turnOff() }) { dial, _ in dial.stop() }
+        register(commands.changePlaybackPositionCommand, video: { vi, position in
+            if let position, vi.dial?.prefs.viOnDemandShowsSystemProgress == true {
+                vi.youtube.send(.seek, position: position)
+            }
+        }) { dial, position in
             if let position, dial.playback == .playing || dial.playback == .paused { dial.seek(position) }
         }
 
@@ -39,15 +49,29 @@ final class NowPlaying {
             .combineLatest(dial.$art)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refresh() }
+        onDemandObservation = vi.onDemandPlayback.$state.map { _ in () }
+            .merge(with: vi.youtube.timelineChanged)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refresh() }
+        onDemandPreferenceObservation = dial.$prefs
+            .map { $0.viOnDemandShowsSystemProgress ?? false }
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refresh() }
         refresh()
     }
 
-    private func register(_ command: MPRemoteCommand, action: @escaping @MainActor (DialState, Double?) -> Void) {
-        let target = command.addTarget { [weak dial] event in
+    private func register(_ command: MPRemoteCommand,
+                          video: @escaping @MainActor (VIRadioController, Double?) -> Void,
+                          action: @escaping @MainActor (DialState, Double?) -> Void) {
+        let target = command.addTarget { [weak self] event in
             let position = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime
             guard position?.isFinite != false else { return .commandFailed }
             Task { @MainActor in
-                if let dial { action(dial, position) }
+                guard let self else { return }
+                if self.vi.onDemandPlayback.activeStationID != nil { video(self.vi, position) }
+                else if let dial = self.dial { action(dial, position) }
             }
             return .success
         }
@@ -56,13 +80,14 @@ final class NowPlaying {
 
     private func refresh() {
         guard let dial else { return }
+        if let id = vi.onDemandPlayback.activeStationID,
+           let index = vi.onDemandStations.firstIndex(where: { $0.id == id }) {
+            refreshVideo(at: index, showsProgress: dial.prefs.viOnDemandShowsSystemProgress ?? false)
+            return
+        }
         let active = dial.playback != .stopped && dial.source != nil && dial.source?.isSelfRadio != true && !dial.waitingForExternalAudio
         let canSeek = active && dial.source?.isRadio == false && dial.length.isFinite && dial.length > 0
-        commands.playCommand.isEnabled = active
-        commands.pauseCommand.isEnabled = active
-        commands.togglePlayPauseCommand.isEnabled = active
-        commands.stopCommand.isEnabled = active
-        commands.changePlaybackPositionCommand.isEnabled = canSeek
+        updateCommands(active: active, canSeek: canSeek)
 
         loadArtwork(active ? dial.art : nil)
         guard active, let source = dial.source else {
@@ -91,6 +116,54 @@ final class NowPlaying {
         }
     }
 
+    private func refreshVideo(at index: Int, showsProgress: Bool) {
+        let station = vi.onDemandStations[index]
+        let track = vi.youtube.currentTrack
+        let timeline = showsProgress ? vi.youtube.timeline : nil
+        let state: MPNowPlayingPlaybackState = switch vi.onDemandPlayback.state {
+        case .playing: .playing
+        case .paused: .paused
+        default: .interrupted
+        }
+        updateCommands(active: true, canSeek: timeline != nil)
+        loadArtwork(vi.onDemandLogos[index])
+        var metadata: [String: Any] = [
+            MPMediaItemPropertyTitle: track?.title ?? station.name,
+            MPMediaItemPropertyAlbumTitle: station.name,
+            MPNowPlayingInfoPropertyIsLiveStream: !showsProgress,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
+            MPNowPlayingInfoPropertyPlaybackRate: state == .playing ? 1.0 : 0.0
+        ]
+        if let track { metadata[MPMediaItemPropertyArtist] = track.artist }
+        if let artwork { metadata[MPMediaItemPropertyArtwork] = artwork }
+        if let timeline {
+            metadata[MPNowPlayingInfoPropertyElapsedPlaybackTime] = timeline.position
+            metadata[MPMediaItemPropertyPlaybackDuration] = timeline.duration
+        }
+        info.nowPlayingInfo = metadata
+        info.playbackState = state
+        #if DEBUG
+        let key = "\(state.rawValue):\(track?.title ?? station.name)"
+        if key != lastVideoLog {
+            lastVideoLog = key
+            NSLog("Radio DIAL Now Playing: %@, %@, seek=%@", track?.title ?? station.name,
+                  track?.artist ?? "", timeline == nil ? "off" : "on")
+        }
+        #endif
+    }
+
+    #if DEBUG
+    private var lastVideoLog: String?
+    #endif
+
+    private func updateCommands(active: Bool, canSeek: Bool) {
+        commands.playCommand.isEnabled = active
+        commands.pauseCommand.isEnabled = active
+        commands.togglePlayPauseCommand.isEnabled = active
+        commands.stopCommand.isEnabled = active
+        commands.changePlaybackPositionCommand.isEnabled = canSeek
+    }
+
     private func loadArtwork(_ url: URL?) {
         guard artworkURL != url else { return }
         artworkLoad?.cancel()
@@ -101,8 +174,7 @@ final class NowPlaying {
 
         artworkLoad = Task { [weak self] in
             guard let image = await CoverFlowArtwork.load(url),
-                  !Task.isCancelled, let self, self.dial?.art == url,
-                  self.dial?.playback != .stopped else { return }
+                  !Task.isCancelled, let self, self.artworkURL == url else { return }
             let size = NSSize(width: image.width, height: image.height)
             let cover = NSImage(cgImage: image, size: size)
             self.artwork = MPMediaItemArtwork(boundsSize: size) { _ in cover }
@@ -114,6 +186,10 @@ final class NowPlaying {
         loadArtwork(nil)
         observation?.cancel()
         observation = nil
+        onDemandObservation?.cancel()
+        onDemandObservation = nil
+        onDemandPreferenceObservation?.cancel()
+        onDemandPreferenceObservation = nil
         for (command, target) in targets {
             command.isEnabled = false
             command.removeTarget(target)

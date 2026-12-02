@@ -35,6 +35,10 @@ struct Preferences: Codable {
     var viBackgroundStrength: Double?
     var viBackgroundDarkness: Double?
     var viImmediatePlayback: Bool?
+    var viShowIdleHints: Bool?
+    var viOnDemandShowsSystemProgress: Bool?
+    var viMiniPlayerOpacity: Double?
+    var viMiniPlayerStowedOpacity: Double?
     var viShortcut: VIShortcut?
     var shortcuts: [String: VIShortcut]?
     var viPreviousKey: VIShortcut?
@@ -91,6 +95,10 @@ final class DialState: ObservableObject {
     @Published var matchedSong: Catalog.SongMatch?
     @Published var status = "Choose a station to start listening."
     @Published var playback = Playback.stopped
+    @Published private(set) var playbackFailed = false
+    @Published private(set) var vehicleRadioTurnedOff = false
+
+    func markVehicleRadioTurnedOff() { vehicleRadioTurnedOff = true }
     @Published var recording = false
     @Published var recordStart: Date?
     @Published var recordings: [Source] = []
@@ -283,6 +291,9 @@ final class DialState: ObservableObject {
     }
 
     private func refreshSelfRadio() {
+        // The system audio detector can also hear the WebKit player. An explicit
+        // SELF RADIO selection still stops ON DEMAND through play(_:).
+        guard VIRadioController.shared.onDemandPlayback.activeStationID == nil else { return }
         objectWillChange.send()
         // External sound takes priority; the user's explicit station request performs the reverse handoff.
         if selfRadio.active, !handingOffSelfRadio, source?.isSelfRadio != true {
@@ -390,6 +401,9 @@ final class DialState: ObservableObject {
     }
 
     func play(_ item: Source, position: Double = 0, retry: Bool = false, log: Bool = true, remainPaused: Bool = false, tuningEffect: Bool = false, externalHandoffComplete: Bool = false) {
+        VIRadioController.shared.stopOnDemand()
+        playbackFailed = false
+        vehicleRadioTurnedOff = false
         if item.isSelfRadio {
             if source?.isSelfRadio == true, selfRadio.active { return }
             stop()
@@ -468,12 +482,15 @@ final class DialState: ObservableObject {
                 if prefs.history.first?.source.id != item.id { prefs.history = Array(([Visit(source: item)] + prefs.history).prefix(500)) }
             }
         } catch {
+            playbackFailed = true
             playback = .stopped
             status = error.localizedDescription
         }
     }
 
     func togglePlayback() {
+        if playback != .playing && playback != .connecting { VIRadioController.shared.stopOnDemand() }
+        vehicleRadioTurnedOff = false
         if handingOffSelfRadio {
             stop(message: "Paused")
             if selfRadio.active { source = .selfRadio; refreshSelfRadio() }
@@ -525,7 +542,8 @@ final class DialState: ObservableObject {
         }
     }
 
-    func stop(message: String = "Stopped") {
+    func stop(message: String = "Stopped", failed: Bool = false) {
+        playbackFailed = failed
         selfRadioPlaybackTask?.cancel(); selfRadioPlaybackTask = nil
         selfRadioHandoff?.cancel(); selfRadioHandoff = nil
         handingOffSelfRadio = false
@@ -543,6 +561,7 @@ final class DialState: ObservableObject {
     }
 
     private func started(outputTime: TimeInterval) {
+        playbackFailed = false
         if let audioStart {
             streamLatency = outputTime - audioStart
             healthySince = outputTime
@@ -560,7 +579,7 @@ final class DialState: ObservableObject {
     }
 
     private func failed(_ message: String) {
-        guard let source, source.isRadio, retryCount < 3 else { stop(message: message); return }
+        guard let source, source.isRadio, retryCount < 3 else { stop(message: message, failed: true); return }
         audio.halt()
         audioStart = nil
         healthySince = nil

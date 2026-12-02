@@ -1,0 +1,333 @@
+import AppKit
+import SwiftUI
+
+struct OnDemandTheme: View {
+    let controller: VIRadioController
+    @ObservedObject var playback: GTARadioPlaybackManager
+    @ObservedObject var player: GTARadioYouTubePlayer
+    let station: GTARadioStation
+    let openSettings: () -> Void
+    let returnToRadio: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var logo: NSImage?
+
+    private let pink = Color(red: 0.99, green: 0.62, blue: 0.80)
+    private let muted = Color(red: 0.76, green: 0.68, blue: 0.78)
+
+    var body: some View {
+        GeometryReader { geometry in
+            let compact = geometry.size.height < 410 || geometry.size.width < 650
+            VStack(spacing: compact ? 6 : 24) {
+                header
+                feature(compact: compact, width: geometry.size.width)
+                OnDemandTimeline(player: player, accent: pink, muted: muted)
+                    .id(station.id)
+                transport(compact: compact)
+            }
+            .padding(.horizontal, compact ? 18 : 34)
+            .padding(.vertical, compact ? 8 : 23)
+            .frame(maxWidth: 1320)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .foregroundStyle(.white)
+        .background {
+            LinearGradient(colors: [Color(red: 0.065, green: 0.034, blue: 0.09),
+                                    Color(red: 0.12, green: 0.054, blue: 0.14)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+        .task(id: station.id) {
+            logo = controller.onDemandArtworkURL(for: station).flatMap(NSImage.init(contentsOf:))
+        }
+        .accessibilityIdentifier("on-demand-theme")
+    }
+
+    private var header: some View {
+        HStack(spacing: 15) {
+            Text("RADIO-DIAL")
+                .font(.custom("Punctum-Regular", size: 19))
+                .tracking(1.4)
+            Spacer()
+            Button(action: returnToRadio) {
+                Label("Radio", systemImage: "antenna.radiowaves.left.and.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(.white.opacity(0.08), in: Capsule())
+            }
+            .buttonStyle(OnDemandControlStyle())
+            Button(action: openSettings) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 15))
+                    .frame(width: 29, height: 29)
+            }
+            .buttonStyle(OnDemandControlStyle())
+            .accessibilityLabel("Settings")
+            .help("Settings")
+        }
+    }
+
+    private func feature(compact: Bool, width: CGFloat) -> some View {
+        let artworkSize = compact ? min(74, width * 0.16) : min(190, width * 0.20)
+        return HStack(spacing: compact ? 15 : 30) {
+            Group {
+                if let logo {
+                    Image(nsImage: logo)
+                        .resizable()
+                        .scaledToFit()
+                        .accessibilityLabel(station.name)
+                } else {
+                    Text(station.name)
+                        .font(.custom("BarlowCondensed-SemiBold", size: compact ? 19 : 31))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.55)
+                        .padding(8)
+                }
+            }
+            .frame(width: artworkSize, height: artworkSize)
+            .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 9))
+            .contentTransition(.opacity)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: station.id)
+            stationDetails(compact: compact)
+                .frame(maxWidth: width * (compact ? 0.58 : 0.48), alignment: .leading)
+            Spacer(minLength: 0)
+        }
+        .padding(compact ? 7 : 25)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            OnDemandSunset()
+                .accessibilityHidden(true)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: compact ? 12 : 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: compact ? 12 : 18)
+                .strokeBorder(.white.opacity(0.09))
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func stationDetails(compact: Bool) -> some View {
+        let track = player.currentTrack
+        let title = track?.title ?? player.videoTitle ?? station.name
+        let artist = track?.artist ?? "YouTube"
+        return VStack(alignment: .leading, spacing: compact ? 2 : 7) {
+            Text("ON DEMAND · VI RADIO")
+                .font(.custom("BarlowCondensed-SemiBold", size: compact ? 11 : 14))
+                .tracking(2.1)
+                .foregroundStyle(pink)
+            Text(station.name)
+                .font(.custom("BarlowCondensed-SemiBold", size: compact ? 15 : 22))
+                .foregroundStyle(muted)
+                .lineLimit(1)
+            Text(title)
+                .font(.custom("BarlowCondensed-SemiBold", size: compact ? 24 : 52))
+                .lineLimit(compact ? 1 : 2)
+                .minimumScaleFactor(0.7)
+                .contentTransition(.opacity)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: title)
+            if !artist.isEmpty {
+                Text(artist)
+                    .font(.custom("BarlowCondensed-Regular", size: compact ? 14 : 22))
+                    .foregroundStyle(muted)
+                    .lineLimit(1)
+                    .contentTransition(.opacity)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: artist)
+            }
+            Label(status, systemImage: "circle.fill")
+                .font(.custom("BarlowCondensed-SemiBold", size: compact ? 10 : 12))
+                .tracking(1.2)
+                .foregroundStyle(playback.wantsToPlay ? pink : muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var status: String {
+        if !playback.wantsToPlay { return "PAUSED" }
+        if player.playerState == .buffering { return "BUFFERING" }
+        if case .starting = playback.state { return "LOADING" }
+        if player.playerState == .paused { return "PAUSED" }
+        return "PLAYING"
+    }
+
+    private func transport(compact: Bool) -> some View {
+        HStack(spacing: compact ? 19 : 30) {
+            transportButton("backward.end.fill", label: "Previous station") { controller.stepOnDemand(-1) }
+            transportButton("gobackward.15", label: "Back 15 seconds") { skip(-15) }
+                .disabled(player.timeline == nil)
+            Button { controller.toggleOnDemandPlayback() } label: {
+                Image(systemName: playback.wantsToPlay ? "pause.fill" : "play.fill")
+                    .font(.system(size: compact ? 15 : 21, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.19, green: 0.08, blue: 0.17))
+                    .frame(width: compact ? 36 : 51, height: compact ? 36 : 51)
+                    .background(Color(red: 1, green: 0.89, blue: 0.95), in: Circle())
+            }
+            .buttonStyle(OnDemandControlStyle())
+            .accessibilityLabel(playback.wantsToPlay ? "Pause" : "Play")
+            .help(playback.wantsToPlay ? "Pause" : "Play")
+            transportButton("goforward.15", label: "Forward 15 seconds") { skip(15) }
+                .disabled(player.timeline == nil)
+            transportButton("forward.end.fill", label: "Next station") { controller.stepOnDemand(1) }
+        }
+    }
+
+    private func transportButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .frame(width: 32, height: 32)
+        }
+        .buttonStyle(OnDemandControlStyle())
+        .accessibilityLabel(label)
+        .help(label)
+    }
+
+    private func skip(_ seconds: Double) {
+        guard let timeline = player.timeline else { return }
+        player.send(.seek, position: min(max(timeline.position + seconds, 0), timeline.duration))
+    }
+}
+
+private struct OnDemandTimeline: View {
+    let player: GTARadioYouTubePlayer
+    let accent: Color
+    let muted: Color
+    @State private var timeline: GTARadioYouTubePlayer.Timeline?
+    @State private var preview: Double?
+
+    private var position: Double { preview ?? timeline?.position ?? 0 }
+    private var progress: Double { timeline.map { position / $0.duration } ?? 0 }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text("PLAYBACK TIMELINE").tracking(2)
+                Spacer()
+                Text(timeline == nil ? "—%" : "\(Int((progress * 100).rounded()))%")
+            }
+            .foregroundStyle(muted)
+            GeometryReader { geometry in
+                Canvas { context, size in
+                    let count = max(2, Int(size.width / 6))
+                    let pointer = size.width * progress
+                    var played = Path()
+                    var remaining = Path()
+                    for index in 0...count {
+                        let x = size.width * CGFloat(index) / CGFloat(count)
+                        let height: CGFloat = index.isMultiple(of: 5) ? 16 : index.isMultiple(of: 2) ? 10 : 6
+                        if timeline != nil && x <= pointer {
+                            played.move(to: CGPoint(x: x, y: size.height - height))
+                            played.addLine(to: CGPoint(x: x, y: size.height))
+                        } else {
+                            remaining.move(to: CGPoint(x: x, y: size.height - height))
+                            remaining.addLine(to: CGPoint(x: x, y: size.height))
+                        }
+                    }
+                    context.stroke(remaining, with: .color(muted.opacity(0.38)), lineWidth: 1)
+                    context.stroke(played, with: .color(accent), lineWidth: 1)
+                    if timeline != nil {
+                        let x = min(max(pointer, 1), size.width - 1)
+                        context.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(.white))
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { preview = seekPosition($0.location.x, width: geometry.size.width) }
+                    .onEnded {
+                        if let target = seekPosition($0.location.x, width: geometry.size.width) {
+                            player.send(.seek, position: target)
+                        }
+                        preview = nil
+                    })
+            }
+            .frame(height: 20)
+            .accessibilityElement()
+            .accessibilityLabel("Playback timeline")
+            .accessibilityValue(timeText(timeline == nil ? nil : position))
+            .accessibilityAdjustableAction { direction in
+                guard let timeline else { return }
+                switch direction {
+                case .increment: player.send(.seek, position: min(position + 15, timeline.duration))
+                case .decrement: player.send(.seek, position: max(position - 15, 0))
+                @unknown default: break
+                }
+            }
+            HStack {
+                Text(timeText(timeline == nil ? nil : position))
+                Spacer()
+                Text(timeline.map { "−" + timeText($0.duration - position) } ?? "−—:—")
+                    .foregroundStyle(muted)
+                    .accessibilityLabel("Remaining time")
+                Spacer()
+                Text(timeText(timeline?.duration))
+                    .accessibilityLabel("Total duration")
+            }
+            .monospacedDigit()
+        }
+        .font(.custom("BarlowCondensed-SemiBold", size: 13))
+        .onAppear { timeline = player.timeline }
+        .onReceive(player.timelineChanged) { timeline = player.timeline }
+    }
+
+    private func seekPosition(_ x: CGFloat, width: CGFloat) -> Double? {
+        guard let timeline, width > 0 else { return nil }
+        return min(max(x / width, 0), 1) * timeline.duration
+    }
+
+    private func timeText(_ time: Double?) -> String {
+        guard let time else { return "—:—" }
+        let seconds = Int(max(time, 0))
+        if seconds >= 3600 { return String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) }
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+private struct OnDemandSunset: View {
+    var body: some View {
+        Canvas { context, size in
+            let diameter = min(size.width * 0.54, size.height * 1.18)
+            let sun = CGRect(x: size.width - diameter * 0.80, y: (size.height - diameter) * 0.38,
+                             width: diameter, height: diameter)
+            let center = CGPoint(x: sun.midX, y: sun.midY)
+            let glow = Gradient(colors: [Color(red: 0.91, green: 0.33, blue: 0.43).opacity(0.41), .clear])
+            context.fill(Path(CGRect(origin: .zero, size: size)),
+                         with: .radialGradient(glow, center: center, startRadius: diameter * 0.24, endRadius: diameter * 0.87))
+            var stripes = Path()
+            var y = sun.minY + diameter * 0.51
+            stripes.addRect(CGRect(x: sun.minX, y: sun.minY, width: diameter, height: y - sun.minY))
+            for index in 0..<9 {
+                y += diameter * (0.013 + CGFloat(index) * 0.005)
+                let band = diameter * 0.040
+                stripes.addRect(CGRect(x: sun.minX, y: y, width: diameter, height: band))
+                y += band
+            }
+            context.clip(to: Path(ellipseIn: sun))
+            context.fill(stripes, with: .linearGradient(
+                Gradient(colors: [Color(red: 1, green: 0.62, blue: 0.31),
+                                  Color(red: 0.96, green: 0.32, blue: 0.44),
+                                  Color(red: 0.66, green: 0.11, blue: 0.48)]),
+                startPoint: CGPoint(x: sun.midX, y: sun.minY), endPoint: CGPoint(x: sun.midX, y: sun.maxY)))
+        }
+        .background(Color(red: 0.09, green: 0.04, blue: 0.12))
+        .overlay {
+            LinearGradient(stops: [.init(color: Color(red: 0.086, green: 0.035, blue: 0.115), location: 0),
+                                   .init(color: Color(red: 0.086, green: 0.035, blue: 0.115).opacity(0.92), location: 0.46),
+                                   .init(color: .clear, location: 0.78)],
+                           startPoint: .leading, endPoint: .trailing)
+        }
+    }
+}
+
+private struct OnDemandControlStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(enabled ? (configuration.isPressed ? 0.70 : hovered ? 1 : 0.86) : 0.33)
+            .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.95 : hovered ? 1.04 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
+            .onHover { hovered = $0 }
+    }
+}

@@ -36,6 +36,9 @@ enum RadioDialApp {
 
 private struct DialWindow: View {
     @ObservedObject var dial: DialState
+    @ObservedObject private var onDemand = VIRadioController.shared.onDemandPlayback
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hidesOnDemandTheme = false
     let openSettings: () -> Void
     let advanceTutorial: () -> Void
     let endTutorial: () -> Void
@@ -79,18 +82,22 @@ private struct DialWindow: View {
 
     var palette: DialPalette { DialPalette(dial.prefs.theme) }
 
+    private var showsOnDemandTheme: Bool { onDemand.activeStationID != nil && !hidesOnDemandTheme }
+
     var body: some View {
-        Group {
-            if dial.prefs.theme == RadioReceiverStyle.name && !dial.mini {
-                RadioReceiver(dial: dial, country: receiverCountry, tools: receiverTools)
-            } else if dial.prefs.theme == "Cover Flow" && !dial.mini {
-                CoverFlow(dial: dial, artwork: coverFlowArtwork, country: coverFlowCountry, library: stationLibraryButton, options: optionsMenu,
-                          keyboardEnabled: !showReceiverLibrary && dial.pane == nil,
-                          supportsHDR: coverFlowSupportsHDR)
+        ZStack {
+            if showsOnDemandTheme, let station = VIRadioController.shared.activeOnDemandStation {
+                OnDemandTheme(controller: .shared, playback: onDemand, player: VIRadioController.shared.youtube,
+                              station: station, openSettings: openSettings, returnToRadio: { hidesOnDemandTheme = true })
+                    .transition(.opacity.combined(with: .offset(y: 5)))
+                    .zIndex(1)
             } else {
-                standardLayout
+                regularTheme
+                    .transition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.30), value: showsOnDemandTheme)
+        .onReceive(VIRadioController.shared.onDemandSelected) { hidesOnDemandTheme = false }
         .safeAreaInset(edge: .top, spacing: 0) {
             if dial.gettingStartedStep == .coverFlow {
                 GettingStartedHint(step: .coverFlow, text: "Swipe or use ← and → to browse covers. Press Space to play the centered station.",
@@ -150,6 +157,20 @@ private struct DialWindow: View {
         .onChange(of: genre) { _, _ in search() }
         .onChange(of: bitrate) { _, _ in search() }
         .onChange(of: sort) { _, _ in search() }
+    }
+
+    private var regularTheme: some View {
+        Group {
+            if dial.prefs.theme == RadioReceiverStyle.name && !dial.mini {
+                RadioReceiver(dial: dial, country: receiverCountry, tools: receiverTools)
+            } else if dial.prefs.theme == "Cover Flow" && !dial.mini {
+                CoverFlow(dial: dial, artwork: coverFlowArtwork, country: coverFlowCountry, library: stationLibraryButton, options: optionsMenu,
+                          keyboardEnabled: !showReceiverLibrary && dial.pane == nil,
+                          supportsHDR: coverFlowSupportsHDR)
+            } else {
+                standardLayout
+            }
+        }
     }
 
     private func applyDefaultCountry() {
@@ -906,11 +927,12 @@ private final class DialDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                 return key.keyCode == UInt32(event.keyCode) && key.modifiers == VIShortcut.modifiers(from: event)
             }) {
                 if modifiers.isEmpty && event.window?.firstResponder is NSTextView { return event }
-                if action == .playPause, dial.prefs.theme == "Cover Flow", !dial.mini { return event }
+                if action == .playPause, VIRadioController.shared.activeOnDemandStation == nil,
+                   dial.prefs.theme == "Cover Flow", !dial.mini { return event }
                 if event.isARepeat && ![AppShortcutAction.volumeUp, .volumeDown].contains(action) { return nil }
                 switch action {
-                case .playPause: dial.togglePlayback()
-                case .stop: dial.stop()
+                case .playPause: self.playPause()
+                case .stop: self.stop()
                 case .record: dial.toggleRecording()
                 case .volumeUp: dial.setVolume(dial.prefs.volume + 5)
                 case .volumeDown: dial.setVolume(dial.prefs.volume - 5)
@@ -1170,8 +1192,15 @@ private final class DialDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
     @objc private func volumeUp() { dial?.setVolume((dial?.prefs.volume ?? 0) + 5) }
     @objc private func volumeDown() { dial?.setVolume((dial?.prefs.volume ?? 0) - 5) }
     @objc private func mute() { dial?.toggleMute() }
-    @objc private func playPause() { dial?.togglePlayback() }
-    @objc private func stop() { dial?.stop() }
+    @objc private func playPause() {
+        let controller = VIRadioController.shared
+        if controller.activeOnDemandStation != nil { controller.toggleOnDemandPlayback() }
+        else { dial?.togglePlayback() }
+    }
+    @objc private func stop() {
+        VIRadioController.shared.stopOnDemand()
+        dial?.stop()
+    }
     @objc private func record() { showPlayer(); dial?.toggleRecording() }
     @objc private func mini() { showPlayer(); dial?.mini.toggle() }
 

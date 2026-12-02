@@ -65,6 +65,13 @@ fi
 cp recognize.py "$app/Contents/Resources/recognize.py"
 cp Resources/VI-radio-selection.wav "$app/Contents/Resources/VI-radio-selection.wav"
 cp Resources/SelfRadio.png "$app/Contents/Resources/SelfRadio.png"
+gta_resources="$app/Contents/Resources/GTARadio"
+rm -rf "$gta_resources"
+ditto Resources/GTARadio "$gta_resources"
+# Private artwork is included only when building with an explicit local logo directory.
+if [[ -n ${RADIO_DIAL_GTA_LOGO_DIR:-} ]]; then
+    ditto "$RADIO_DIAL_GTA_LOGO_DIR" "$gta_resources/Logos"
+fi
 cp "$scratch/compiled-icon/Assets.car" "$app/Contents/Resources/Assets.car"
 cp Resources/Punctum-Regular.ttf Resources/Punctum-OFL.txt Resources/BarlowCondensed-Regular.ttf Resources/BarlowCondensed-SemiBold.ttf Resources/Barlow-Regular.ttf Resources/Barlow-OFL.txt "$app/Contents/Resources/"
 cp RadioDial.icns "$app/Contents/Resources/RadioDial.icns"

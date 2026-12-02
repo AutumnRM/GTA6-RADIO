@@ -1,0 +1,388 @@
+import AppKit
+import Combine
+import SwiftUI
+import WebKit
+
+@MainActor
+final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackAdapter, WKScriptMessageHandler, WKUIDelegate {
+    struct Timeline {
+        let position: Double
+        let duration: Double
+    }
+
+    enum Command: String { case play, pause, seek }
+
+    @Published private(set) var videoTitle: String?
+    @Published private(set) var currentTrack: GTARadioTrack?
+    @Published private(set) var view: GTARadioYouTubeWebView?
+    private(set) var timeline: Timeline?
+    let timelineChanged = PassthroughSubject<Void, Never>()
+    private var tracks: GTARadioTrackList?
+    private var trackLists: [String: GTARadioTrackList] = [:]
+    private var preparedView: GTARadioYouTubeWebView?
+    private var preparation: Task<Void, Never>?
+    private lazy var dataStore = WKWebsiteDataStore.nonPersistent()
+    private lazy var html = Bundle.main.url(forResource: "youtube-player", withExtension: "html", subdirectory: "GTARadio")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+    private var startResult: CheckedContinuation<Void, Error>?
+    private var timeout: Task<Void, Never>?
+    #if DEBUG
+    private var startupBegan: TimeInterval?
+    #endif
+    private var embedOrigin: URL? {
+        Bundle.main.bundleIdentifier.flatMap { URL(string: "https://\($0.lowercased())/") }
+    }
+    var onPlaybackChanged: ((Bool) -> Void)?
+    var onPauseRequested: (() -> Void)?
+    var onResumeRequested: (() -> Void)?
+    private var userPaused = false
+    enum PlayerState: Int { case ended = 0, playing, paused, buffering, cued }
+    @Published private(set) var playerState: PlayerState?
+    private var canPauseFromMiniPlayer: Bool {
+        !userPaused && (playerState == .playing || playerState == .buffering || startResult != nil || view == nil)
+    }
+    private var miniPlayer: GTARadioMiniPlayer?
+    var miniPlayerVisible: Bool { miniPlayer?.isVisible == true }
+
+    private var miniPlayerOpacity = GTARadioMiniPlayer.defaultOpacity
+    private var miniPlayerStowedOpacity = GTARadioMiniPlayer.defaultStowedOpacity
+
+    func setMiniPlayerOpacity(expanded: Double, stowed: Double) {
+        guard miniPlayerOpacity != expanded || miniPlayerStowedOpacity != stowed else { return }
+        miniPlayerOpacity = expanded
+        miniPlayerStowedOpacity = stowed
+        miniPlayer?.setOpacity(expanded: expanded, stowed: stowed)
+    }
+
+    func showMiniPlayer(on screen: NSScreen?) {
+        let panel = miniPlayer ?? GTARadioMiniPlayer()
+        miniPlayer = panel
+        panel.onVideoVisibilityChange = { [weak self] in self?.view?.updateVisibility() }
+        panel.onToggle = { [weak self] in
+            guard let self else { return }
+            if canPauseFromMiniPlayer { onPauseRequested?() }
+            else { send(.play) }
+        }
+        panel.playing = canPauseFromMiniPlayer
+        panel.setOpacity(expanded: miniPlayerOpacity, stowed: miniPlayerStowedOpacity)
+        panel.present(on: screen)
+        view?.move(to: panel.videoHost, resumeIfInterrupted: !userPaused)
+    }
+
+    func attachToOverlay(_ host: NSView, web: GTARadioYouTubeWebView) {
+        guard view === web, let window = host.window, window.isVisible, !window.ignoresMouseEvents, web.superview !== host else { return }
+        web.move(to: host, resumeIfInterrupted: miniPlayerVisible && !userPaused)
+        miniPlayer?.dismiss()
+    }
+
+    var onPlaybackFailed: ((String) -> Void)?
+
+    func prepareWhenIdle() {
+        guard view == nil, preparedView == nil, preparation == nil else { return }
+        preparation = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
+            guard let self else { return }
+            preparation = nil
+            guard view == nil, preparedView == nil else { return }
+            let web = makeWebView()
+            // Warm WebKit and give it a chance to open the embed connection without loading a player.
+            web.loadHTMLString("""
+                <!doctype html><title></title>
+                <link rel="preconnect" href="https://www.youtube.com">
+                """, baseURL: embedOrigin)
+            preparedView = web
+        }
+    }
+
+    func cancelPreparation() {
+        preparation?.cancel()
+        preparation = nil
+        preparedView = nil
+    }
+
+    private func makeWebView() -> GTARadioYouTubeWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = dataStore
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        return GTARadioYouTubeWebView(frame: .zero, configuration: configuration)
+    }
+
+    func start(_ source: GTARadioSource, acquireAudioFocus: @MainActor () -> Void) async throws {
+        preparation?.cancel()
+        preparation = nil
+        // Let the carousel and category transitions finish before attaching WebKit.
+        // Cancellation also prevents intermediate stations from starting a player.
+        #if DEBUG
+        startupBegan = ProcessInfo.processInfo.systemUptime
+        #endif
+        try await Task.sleep(for: .milliseconds(140))
+        try Task.checkCancellation()
+        let components = URLComponents(url: source.url, resolvingAgainstBaseURL: false)
+        guard components?.scheme == "https", components?.host == "www.youtube.com",
+              components?.path == "/watch",
+              let id = components?.queryItems?.first(where: { $0.name == "v" })?.value,
+              id.range(of: #"^[A-Za-z0-9_-]{11}$"#, options: .regularExpression) != nil,
+              let origin = embedOrigin,
+              let html else {
+            throw Failure("YouTube player could not be loaded.")
+        }
+
+        if let name = source.trackList {
+            if trackLists[name] == nil,
+               let url = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "GTARadio") {
+                trackLists[name] = try? GTARadioTrackList(url: url)
+            }
+            tracks = trackLists[name]
+        }
+
+        let web = preparedView ?? makeWebView()
+        preparedView = nil
+        let configuration = web.configuration
+        configuration.userContentController.add(self, name: "radioPlayer")
+        configuration.userContentController.addUserScript(WKUserScript(source: "window.stationVideoID = '\(id)'; window.stationInitiallyPaused = \(userPaused);",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        web.uiDelegate = self
+
+        try await withCheckedThrowingContinuation { continuation in
+            startResult = continuation
+            view = web
+            if let panel = miniPlayer, panel.isVisible {
+                web.move(to: panel.videoHost, resumeIfInterrupted: false)
+            }
+            web.loadHTMLString(html, baseURL: origin)
+            timeout = Task { [weak self] in
+                var seconds = 0
+                while seconds < 40 {
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                    guard let self else { return }
+                    if !userPaused && self.view?.isPlaybackVisible == true { seconds += 1 }
+                }
+                self?.finishStart(.failure(Failure("YouTube took too long to start.")))
+            }
+        }
+        try Task.checkCancellation()
+        acquireAudioFocus()
+        web.callAsyncJavaScript("window.enableStationSound();", arguments: [:], in: nil, in: .page, completionHandler: nil)
+        if !userPaused, let miniPlayer, web.window === miniPlayer {
+            miniPlayer.compactAfterStartup()
+        }
+    }
+
+    func pause() { send(.pause) }
+
+    func send(_ command: Command, position: Double? = nil) {
+        switch command {
+        case .pause: userPaused = true
+        case .play:
+            userPaused = false
+            onResumeRequested?()
+        case .seek: break
+        }
+        miniPlayer?.playing = canPauseFromMiniPlayer
+        guard let view else { return }
+        view.callAsyncJavaScript("window.stationPlaybackCommand?.(command, position);",
+            arguments: ["command": command.rawValue, "position": position as Any? ?? NSNull()],
+            in: nil, in: .page, completionHandler: nil)
+    }
+
+    func stop() {
+        miniPlayer?.dismiss()
+        userPaused = false
+        playerState = nil
+        finishStart(.failure(CancellationError()))
+        tracks = nil
+        timeline = nil
+        if videoTitle != nil { videoTitle = nil }
+        timelineChanged.send(())
+        if currentTrack != nil { currentTrack = nil }
+        guard let web = view else { return }
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "radioPlayer")
+        web.setAllMediaPlaybackSuspended(true, completionHandler: nil)
+        web.removeFromSuperview()
+        web.stopLoading()
+        web.loadHTMLString("", baseURL: nil)
+        view = nil
+    }
+
+    var hasKeyboardFocus: Bool {
+        guard let web = view, let responder = web.window?.firstResponder as? NSView else { return false }
+        return responder.isDescendant(of: web)
+    }
+
+    func contains(_ event: NSEvent) -> Bool {
+        guard let web = view, let window = web.window, event.window === window else { return false }
+        return web.bounds.contains(web.convert(event.locationInWindow, from: nil))
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let web = view, message.webView === web,
+              let body = message.body as? [String: Any], let event = body["event"] as? String else { return }
+        #if DEBUG
+        if ["initialized", "ready", "firstPlaying", "started"].contains(event), let startupBegan {
+            let elapsed = ProcessInfo.processInfo.systemUptime - startupBegan
+            NSLog("ON DEMAND startup: %@ after %.2f s", event, elapsed)
+        }
+        if event != "position" {
+            if let time = body["time"] as? Double {
+                NSLog("Vice City FM YouTube: %@ at %.3f s", event, time)
+            } else {
+                NSLog("Vice City FM YouTube: %@", event)
+            }
+        }
+        #endif
+        if event == "started" || event == "position",
+           let time = body["time"] as? Double, time.isFinite, time >= 0,
+           let duration = body["duration"] as? Double, duration.isFinite, duration > 0 {
+            let position = min(time, duration)
+            timeline = Timeline(position: position, duration: duration)
+            let track = tracks?.track(at: position)
+            if track != currentTrack { currentTrack = track }
+            timelineChanged.send(())
+        }
+        switch event {
+        case "ready":
+            web.updateVisibility()
+        case "initialized":
+            if userPaused { send(.pause) }
+        case "videoTitle":
+            if let title = body["title"] as? String, !title.isEmpty, title != videoTitle { videoTitle = title }
+        case "playerState":
+            let state = (body["state"] as? Int).flatMap(PlayerState.init(rawValue:))
+            if playerState != state { playerState = state }
+            miniPlayer?.playing = canPauseFromMiniPlayer
+        case "started":
+            finishStart(.success(()))
+        case "paused", "resumed":
+            if body["temporary"] as? Bool != true {
+                userPaused = event == "paused"
+                onPlaybackChanged?(event == "resumed")
+            }
+        case "error":
+            let code = body["code"] as? Int
+            let error = switch code {
+            case 101, 150: "YouTube does not allow playback in this window."
+            case 153: "YouTube could not verify this player."
+            default: "This YouTube video is unavailable."
+            }
+            if startResult != nil {
+                finishStart(.failure(Failure(error)))
+            } else {
+                onPlaybackFailed?(error)
+            }
+        default:
+            break
+        }
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if navigationAction.targetFrame == nil, navigationAction.navigationType == .linkActivated,
+           let url = navigationAction.request.url, url.scheme == "https" {
+            NSWorkspace.shared.open(url)
+        }
+        return nil
+    }
+
+    private func finishStart(_ result: Result<Void, Error>) {
+        let continuation = startResult
+        startResult = nil
+        timeout?.cancel()
+        timeout = nil
+        continuation?.resume(with: result)
+    }
+
+    private struct Failure: LocalizedError {
+        let errorDescription: String?
+        init(_ description: String) { errorDescription = description }
+    }
+}
+
+@MainActor
+final class GTARadioYouTubeWebView: WKWebView {
+    private var changingHost = false
+
+    func move(to host: NSView, resumeIfInterrupted: Bool) {
+        if resumeIfInterrupted {
+            callAsyncJavaScript("window.stationWillTransfer?.();", arguments: [:],
+                in: nil, in: .page, completionHandler: nil)
+        }
+        changingHost = true
+        removeFromSuperview()
+        frame = host.bounds
+        autoresizingMask = [.width, .height]
+        host.addSubview(self)
+        changingHost = false
+        updateVisibility()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.removeObserver(self, name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        if let window {
+            NotificationCenter.default.addObserver(self, selector: #selector(updateVisibility),
+                name: NSWindow.didChangeOcclusionStateNotification, object: window)
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(updateVisibility),
+                name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        }
+        updateVisibility()
+        // The radio overlay can attach its views before the first frame is visible.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            self?.updateVisibility()
+        }
+    }
+
+    var isPlaybackVisible: Bool {
+        guard let window, window.isVisible, window.isOnActiveSpace, !window.isMiniaturized,
+              window.occlusionState.contains(.visible) else { return false }
+        return window is GTARadioMiniPlayer ? window.alphaValue > 0 : window.alphaValue >= 0.99
+    }
+
+    @objc func updateVisibility() {
+        guard !changingHost else { return }
+        let visible = isPlaybackVisible
+        callAsyncJavaScript("window.stationVisibilityChanged?.(visible);", arguments: ["visible": visible],
+            in: nil, in: .page, completionHandler: nil)
+    }
+}
+
+struct GTARadioYouTubeView: View {
+    @ObservedObject var player: GTARadioYouTubePlayer
+
+    var body: some View {
+        if let web = player.view {
+            PlayerView(player: player, web: web)
+                .id(ObjectIdentifier(web))
+                .accessibilityIdentifier("vice-city-fm-player")
+        }
+    }
+
+    private struct PlayerView: NSViewRepresentable {
+        let player: GTARadioYouTubePlayer
+        let web: GTARadioYouTubeWebView
+
+        func makeNSView(context: Context) -> Host {
+            let host = Host()
+            host.attach = { [weak player, weak web] host in
+                guard let web else { return }
+                player?.attachToOverlay(host, web: web)
+            }
+            return host
+        }
+
+        func updateNSView(_ host: Host, context: Context) {
+        }
+    }
+
+    private final class Host: NSView {
+        var attach: ((NSView) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.attach?(self)
+            }
+        }
+    }
+}

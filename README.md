@@ -41,14 +41,13 @@
   </tr>
 </table>
 
-## What’s new in v2.2.2
+## What’s new in v2.3.1
 
-- **Settings:** A sidebar makes playback, Self Radio, network, privacy and shortcut settings easier to find. Themes are previewed inline under Player.
-- **Cover Flow:** Transparent station logos keep their original transparency, and the top-right menu uses a single ellipsis.
-- **Dock icon:** Light and dark artwork follow automatic icon appearance on macOS 26 and later, including when Radio DIAL is closed.
-- **Usage statistics:** Manage sharing in Settings → Privacy. New installations start with sharing enabled, and existing preferences carry over.
+- **ON DEMAND:** Play YouTube stations in VI RADIO and continue in the floating Mini Player.
+- **Player theme:** Follow the current track, scrub the playback timeline, or skip 15 seconds. The Radio button returns to your usual theme while ON DEMAND keeps playing.
+- **Mini Player:** Dock to the screen edge and adjust expanded and docked opacity separately in Settings → VI Radio.
 
-[Read the full 2.2.2 release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.2.2) · [All releases](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases)
+[Read the full 2.3.1 release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.1) · [All releases](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases)
 
 ## Install on Mac
 

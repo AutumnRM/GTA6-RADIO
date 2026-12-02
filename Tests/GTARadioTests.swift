@@ -1,0 +1,176 @@
+import Foundation
+
+@MainActor
+private final class TestAdapter: GTARadioPlaybackAdapter {
+    private(set) var started: GTARadioSource.Kind?
+    private(set) var pauseCount = 0
+    private(set) var stopCount = 0
+
+    func start(_ source: GTARadioSource, acquireAudioFocus: @MainActor () -> Void) async throws {
+        acquireAudioFocus()
+        started = source.type
+    }
+
+    func pause() { pauseCount += 1 }
+    func stop() { stopCount += 1 }
+}
+
+@main
+@MainActor
+struct Test {
+    static func main() async throws {
+        testNavigation()
+        testScrollNavigation()
+        let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let catalog = try GTARadioCatalog(directory: directory)
+        precondition(catalog.stations.count == 25)
+        precondition(Set(catalog.stations.map(\.id)).count == catalog.stations.count)
+        let textLogoIDs: Set<String> = ["the-sniper-of-la-perle", "the-vault-radio"]
+        precondition(Set(catalog.stations.filter { $0.logoFilename == nil }.map(\.id)) == textLogoIDs)
+        precondition(Set(catalog.stations.compactMap(\.logoFilename)).count == catalog.stations.count - textLogoIDs.count)
+        precondition(catalog.stations.allSatisfy { !$0.name.isEmpty })
+        let viceCity = catalog.stations.first { $0.id == "vice-city-fm" }
+        precondition(viceCity?.sources.count == 1 && viceCity?.sources.first?.type == .youtube)
+        precondition(viceCity?.sources.first?.url.absoluteString == "https://www.youtube.com/watch?v=ZF_ae0Nyb5A")
+        var videoURLs = Set<URL>()
+        for station in catalog.stations {
+            guard station.sources.count == 1, let source = station.sources.first,
+                  source.type == .youtube, let name = source.trackList else {
+                preconditionFailure("Missing YouTube source for \(station.name)")
+            }
+            precondition(videoURLs.insert(source.url).inserted)
+            _ = try GTARadioTrackList(url: directory.appendingPathComponent(name + ".json"))
+        }
+        let radioOnU = try GTARadioTrackList(url: directory.appendingPathComponent("radio-on-u-tracks.json"))
+        precondition(radioOnU.track(at: 11.999) == nil)
+        precondition(radioOnU.track(at: 12)?.title == "Track 2250  Ragnampaiza Version")
+        precondition(catalog.stations.contains { $0.name == "WorldWide FM" })
+        precondition(catalog.stations.contains { $0.name == "The Chamber 106.6" })
+        guard let trackListName = viceCity?.sources.first?.trackList else {
+            preconditionFailure("Missing Vice City FM track list")
+        }
+        let trackList = try GTARadioTrackList(url: directory.appendingPathComponent(trackListName + ".json"))
+        precondition(trackList.tracks.count == 72)
+        precondition(trackList.track(at: 0)?.artist == "Howard Jones")
+        precondition(trackList.track(at: 215.999)?.title == "Things Can Only Get Better")
+        precondition(trackList.track(at: 216)?.title == "Head Over Heels")
+        precondition(trackList.track(at: 2297)?.artist == "Gloria Estefan & Miami Sound Machine")
+        precondition(trackList.track(at: 21373)?.title == "Money For Nothing")
+        precondition(trackList.track(at: 22136)?.artist == "Fox the Fox")
+        precondition(trackList.track(at: .nan) == nil)
+
+
+        if CommandLine.arguments.contains("--with-logos") {
+            for station in catalog.stations where station.logoFilename != nil {
+                guard let logo = catalog.logoURL(for: station) else {
+                    preconditionFailure("Missing bundled logo for \(station.name)")
+                }
+                precondition(logo.deletingLastPathComponent().lastPathComponent == "Logos")
+                let image = try await Catalog.artworkThumbnail(from: logo, maxPixels: 512)
+                precondition(image != nil, "Unreadable bundled logo for \(station.name)")
+            }
+        } else {
+            precondition(catalog.stations.allSatisfy { catalog.logoURL(for: $0) == nil })
+        }
+
+        let unavailable = GTARadioStation(id: "unavailable", name: "Unavailable", logoFilename: nil,
+            description: nil, sources: [])
+        try await testPlayback(unavailable)
+        print("VI Radio category bounds, separate cursors, catalog, logo variants and playback coordination passed")
+    }
+
+    private static func testNavigation() {
+        var navigation = VIRadioNavigation()
+        navigation.open(radioIndex: 17)
+        precondition(navigation.category == .radio)
+        precondition(VIRadioCategory.vehicle.neighbor(-1) == nil)
+        precondition(VIRadioCategory.vehicle.neighbor(1) == .radio)
+        precondition(VIRadioCategory.radio.neighbor(1) == .onDemand)
+        precondition(VIRadioCategory.onDemand.neighbor(1) == nil)
+
+        navigation.category = .onDemand
+        navigation[.onDemand].move(-1)
+        precondition(navigation[.onDemand].index(count: 23) == 22)
+        precondition(navigation[.onDemand].distance(to: 0, count: 23) == 1)
+        precondition(navigation[.onDemand].index(count: 23, offset: 1) == 0)
+        navigation.category = .radio
+        precondition(navigation[.radio].index(count: 40) == 17)
+        precondition(navigation[.vehicle].index(count: 0) == nil)
+        precondition(navigation[.vehicle].distance(to: 0, count: 0) == nil)
+
+        navigation.open(radioIndex: 3)
+        precondition(navigation.category == .radio)
+        precondition(navigation[.radio].index(count: 40) == 3)
+        precondition(navigation[.onDemand].index(count: 23) == 22)
+
+        navigation.open(radioIndex: 3, onDemandIndex: 20)
+        precondition(navigation.category == .onDemand)
+        precondition(navigation[.onDemand].index(count: 23) == 20)
+        precondition(navigation[.radio].index(count: 40) == 3)
+    }
+
+    private static func testScrollNavigation() {
+        var scroll = VIRadioScrollNavigation()
+        precondition(scroll.step(horizontal: 0, vertical: 1, precise: false, inGesture: false, at: 0) == .category(-1))
+        precondition(scroll.step(horizontal: 0, vertical: -1, precise: false, inGesture: false, at: 0.1) == .category(1))
+        precondition(scroll.step(horizontal: -1, vertical: 0, precise: false, inGesture: false, at: 0.2) == .station(1))
+
+        scroll = VIRadioScrollNavigation()
+        precondition(scroll.step(horizontal: 2, vertical: -14, precise: true, inGesture: true, at: 1) == nil)
+        precondition(scroll.step(horizontal: -32, vertical: -22, precise: true, inGesture: true, at: 1.1) == .category(1))
+        precondition(scroll.step(horizontal: 0, vertical: -70, precise: true, inGesture: true, at: 1.2) == nil)
+
+        scroll = VIRadioScrollNavigation()
+        precondition(scroll.step(horizontal: 37, vertical: 9, precise: true, inGesture: true, at: 2) == .station(-1))
+        precondition(scroll.step(horizontal: 38, vertical: 2, precise: true, inGesture: true, at: 2.1) == .station(-1))
+    }
+
+    private static func testPlayback(_ station: GTARadioStation) async throws {
+        let manager = GTARadioPlaybackManager()
+        manager.requestPlayback(for: station) { preconditionFailure("Unavailable sources cannot interrupt live radio") }
+        precondition(manager.state == .idle && manager.failure?.stationID == station.id)
+
+        let configured = GTARadioStation(id: station.id, name: station.name, logoFilename: nil,
+            description: nil, sources: [.init(type: .youtube, url: URL(string: "https://example.invalid/playlist")!)])
+        manager.requestPlayback(for: configured) { preconditionFailure("Missing adapters cannot take audio focus") }
+        precondition(manager.state == .idle && manager.failure?.message.contains("supported") == true)
+
+        let adapter = TestAdapter()
+        let supported = GTARadioPlaybackManager(adapters: [.youtube: adapter])
+        var audioFocusRequests = 0
+        supported.requestPlayback(for: configured) { audioFocusRequests += 1 }
+        precondition(supported.state == .starting(stationID: station.id) && supported.wantsToPlay)
+        for _ in 0..<100 where supported.state != .playing(stationID: station.id) {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        precondition(audioFocusRequests == 1 && adapter.started == .youtube)
+        precondition(supported.state == .playing(stationID: station.id))
+        supported.requestPlayback(for: station) { preconditionFailure("Unavailable sources cannot take audio focus") }
+        precondition(supported.state == .playing(stationID: station.id))
+        supported.reportPlayback(false)
+        precondition(supported.state == .paused(stationID: station.id))
+        supported.reportPlayback(true)
+        precondition(supported.state == .playing(stationID: station.id))
+        supported.pause()
+        precondition(supported.state == .paused(stationID: station.id) && adapter.pauseCount == 1)
+        supported.stop()
+        precondition(supported.state == .idle && supported.failure == nil && adapter.stopCount == 1)
+
+        supported.requestPlayback(for: configured) { audioFocusRequests += 1 }
+        supported.stop()
+        await Task.yield()
+        precondition(supported.state == .idle && audioFocusRequests == 1)
+
+        supported.requestPlayback(for: configured) {}
+        supported.pause()
+        precondition(supported.state == .starting(stationID: station.id) && !supported.wantsToPlay)
+        precondition(adapter.pauseCount == 2)
+        for _ in 0..<100 where supported.state == .starting(stationID: station.id) {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        precondition(supported.state == .paused(stationID: station.id) && !supported.wantsToPlay)
+        supported.requestResume()
+        precondition(supported.wantsToPlay)
+        supported.stop()
+    }
+}

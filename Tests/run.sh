@@ -16,6 +16,12 @@ swiftc Sources/KeyboardShortcuts.swift Tests/KeyboardShortcutsTests.swift -o "$t
 "$task_tmp/shortcuts"
 swiftc Sources/VIRadioBackdrop.swift Tests/VIRadioBackdropTests.swift -o "$task_tmp/backdrop"
 "$task_tmp/backdrop"
+swiftc Sources/{VIRadioNavigation,GTARadioCatalog,GTARadioPlaybackManager,Catalog,USStationArtwork}.swift \
+    Tests/GTARadioTests.swift -o "$task_tmp/gta-radio"
+"$task_tmp/gta-radio" Resources/GTARadio
+if [[ -n ${RADIO_DIAL_TEST_GTA_RESOURCES:-} ]]; then
+    "$task_tmp/gta-radio" "$RADIO_DIAL_TEST_GTA_RESOURCES" --with-logos
+fi
 swiftc Sources/SystemAudioActivity.swift Tests/SystemAudioActivityTests.swift -o "$task_tmp/system-audio"
 "$task_tmp/system-audio"
 swiftc Sources/Catalog.swift Sources/USStationArtwork.swift Tests/SelfRadioArtworkTests.swift -o "$task_tmp/self-radio-artwork"

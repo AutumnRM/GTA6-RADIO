@@ -92,7 +92,7 @@ Usage statistics sharing is enabled by default for new installations; existing p
 
 [Build from source](docs/BUILD.md) · [Release process](docs/RELEASING.md) · [Self Radio implementation](SELF_RADIO.md) · [Report an issue](https://github.com/rogeryeoh49-bot/Radio-DIAL/issues)
 
-Themes, docs and code contributions are welcome. For playback issues, include versions, station and reproduction steps; avoid sharing private URLs or credentials.
+Themes, docs and code contributions are welcome. For playback issues, include the Radio DIAL and macOS versions, station name, reproduction steps, and whether other stations are affected; avoid sharing private URLs or credentials.
 
 ## License
 

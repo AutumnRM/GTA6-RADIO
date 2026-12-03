@@ -6,6 +6,20 @@
         <description>Radio Dial releases</description>
         <language>en</language>
         <item>
+            <title>2.3.3</title>
+            <pubDate>Thu, 03 Dec 2026 16:32:44 +0800</pubDate>
+            <sparkle:version>14</sparkle:version>
+            <sparkle:shortVersionString>2.3.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h2>Radio Dial 2.3.3</h2>
+<ul>
+  <li>The downloadable app now includes all 25 ON DEMAND station logos.</li>
+  <li>VI RADIO shows the selector immediately on shortcut invocation and moves an active YouTube video after the window is ordered.</li>
+</ul>
+]]></description>
+            <enclosure url="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/v2.3.3/Radio-Dial-macOS.zip" length="38199112" type="application/octet-stream" sparkle:edSignature="zn2xchOw7n3jvyNnwSNVbz9C4OOsdyvcOzkcoqkc9cVaSkz7JQEXDF9qqFlI+qtQui/8p0SYu1y8k7XB3l+bAQ=="/>
+        </item>
+        <item>
             <title>2.3.2</title>
             <pubDate>Thu, 03 Dec 2026 09:09:05 +0800</pubDate>
             <sparkle:version>13</sparkle:version>
@@ -36,24 +50,6 @@
 </ul>
 ]]></description>
             <enclosure url="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/v2.3.1/Radio-Dial-macOS.zip" length="14139052" type="application/octet-stream" sparkle:edSignature="Ee8kYEHt7OkfW9I81cTxS3LMBON9O6i1bRs+0iTn0ebhqTzl7moh+BUkLmqF0S/5ykm28oiNW09cNAqVYttMBw=="/>
-        </item>
-        <item>
-            <title>2.2.2</title>
-            <pubDate>Thu, 26 Nov 2026 18:50:17 +0800</pubDate>
-            <sparkle:version>10</sparkle:version>
-            <sparkle:shortVersionString>2.2.2</sparkle:shortVersionString>
-            <sparkle:criticalUpdate/>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description><![CDATA[<h2>Radio Dial 2.2.2</h2>
-<ul>
-<li>Settings has a sidebar with separate pages for Player, Self Radio, Network, Integrations, Privacy and Shortcuts. Preview and change themes directly under Player. VI Radio sits below the theme previews with its opening shortcut.</li>
-<li>Cover Flow shows transparent station logos without a backing. The top-right options button is now a single ellipsis.</li>
-<li>On macOS 26 or later, the light and dark Dock icons follow the system's automatic icon appearance, including when Radio Dial is closed.</li>
-<li>Manage usage sharing under Settings → Privacy. It uses a random installation ID and app version for launch, online activity and first-playback counts. It does not send station names, track details or listening history. Sharing starts enabled for new installations, and upgrades retain the existing preference.</li>
-</ul>
-<p>macOS 14 or later · Apple silicon and Intel. Locally signed and not notarized by Apple.</p>
-]]></description>
-            <enclosure url="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/v2.2.2/Radio-Dial-macOS.zip" length="8979659" type="application/octet-stream" sparkle:edSignature="UrgM3oKf8X3s3qIPlEIwdB+/EBKg8GhcUNHmhesH+rN8AwoBjK2jmGuQix0ZbvF702GOy0B54cMv6LjL159kBw=="/>
         </item>
     </channel>
 </rss>

@@ -38,6 +38,7 @@ struct VIRadioCursor {
 struct VIRadioNavigation {
     var category = VIRadioCategory.radio
     private var cursors: [VIRadioCategory: VIRadioCursor] = [:]
+    private var visitedOnDemand = false
 
     subscript(category: VIRadioCategory) -> VIRadioCursor {
         get { cursors[category] ?? VIRadioCursor() }
@@ -46,11 +47,24 @@ struct VIRadioNavigation {
 
     mutating func open(radioIndex: Int, onDemandIndex: Int? = nil) {
         category = .radio
+        visitedOnDemand = onDemandIndex != nil
         self[.radio] = VIRadioCursor(position: radioIndex)
         if let onDemandIndex {
             category = .onDemand
             self[.onDemand] = VIRadioCursor(position: onDemandIndex)
         }
+    }
+
+    mutating func enterOnDemand(activeIndex: Int?, playableIndices: [Int], stationCount: Int) {
+        if let activeIndex {
+            self[.onDemand] = VIRadioCursor(position: activeIndex)
+        } else if !visitedOnDemand {
+            let current = self[.onDemand].index(count: stationCount)
+            let choice = playableIndices.filter { $0 != current }.randomElement() ?? playableIndices.randomElement()
+            if let choice { self[.onDemand] = VIRadioCursor(position: choice) }
+        }
+        visitedOnDemand = true
+        category = .onDemand
     }
 }
 

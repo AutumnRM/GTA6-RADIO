@@ -36,15 +36,6 @@ let phase = "waiting";
 let lastError = false;
 let soundEnabled = false;
 let lastReportedSecond;
-let reportedTitle;
-
-function reportTitle() {
-  const title = player?.getVideoData?.()?.title?.trim();
-  if (title && title !== reportedTitle) {
-    reportedTitle = title;
-    send("videoTitle", { title });
-  }
-}
 let transferDeadline = 0;
 let recoverTransfer = false;
 let hiddenSince;
@@ -195,12 +186,10 @@ window.onYouTubeIframeAPIReady = () => {
         ready = true;
         loading.hidden = true;
         send("ready");
-        reportTitle();
         updatePlayback();
       },
       onStateChange: ({ data }) => {
         send("playerState", { state: data });
-        reportTitle();
         if (data === YT.PlayerState.PLAYING && !wantsToPlay) {
           // Official player controls remain usable after startup.
           if (!soundEnabled || !visible()) {

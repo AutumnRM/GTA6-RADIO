@@ -4,15 +4,22 @@ import AppKit
 final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
     private enum Edge { case left, right }
     private static let frameKey = "VIOnDemandMiniPlayerFrameV3"
-    static let defaultOpacity = 1.0
-    static let defaultStowedOpacity = 0.1
+    static let defaultOpacity = 0.70
+    static let defaultStowedOpacity = 0.01
     // The artwork fills this part of the full video in the reference frame.
     private static let artworkWidthFraction: CGFloat = 223.0 / 710.0
     private static let artworkCenter = NSPoint(x: 354.0 / 710.0, y: 233.0 / 400.0)
     private static let aspect: CGFloat = 16 / 9
     private static let minimum = NSSize(width: 356, height: 200.25)
 
+    static var preferredVideoSize: NSSize {
+        let saved = UserDefaults.standard.string(forKey: frameKey).map(NSRectFromString)
+        let width = max(minimum.width, saved?.width ?? minimum.width)
+        return NSSize(width: width, height: ceil(width / aspect))
+    }
+
     let videoHost = NSView()
+    var expandedVideoSize: NSSize { positionRestored ? videoHost.bounds.size : Self.preferredVideoSize }
     var onToggle: (() -> Void)?
     var playing = false { didSet { if playing != oldValue { updateButtons() } } }
     private let surface = Surface()
@@ -25,7 +32,7 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
     private var stowedEdge: Edge?
     private var dragOffset: NSPoint?
     private var hovered = false
-    private var isArtworkCrop = false
+    private(set) var isArtworkCrop = false
     private var expandedOpacity = GTARadioMiniPlayer.defaultOpacity
     private var stowedOpacity = GTARadioMiniPlayer.defaultStowedOpacity
 
@@ -114,7 +121,7 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
         if passThrough { hideControls() }
     }
 
-    func present(on preferredScreen: NSScreen?) {
+    func present(on preferredScreen: NSScreen?, compact: Bool) {
         if !positionRestored {
             if let saved = UserDefaults.standard.string(forKey: Self.frameKey) {
                 setFrame(NSRectFromString(saved), display: false)
@@ -124,8 +131,13 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
             positionRestored = true
         }
         fitOnScreen(fallback: preferredScreen)
+        if compact, expandedFrame == nil,
+           let area = (screen ?? preferredScreen ?? NSScreen.main)?.visibleFrame {
+            stow(nearestEdge(in: area), in: area, dimmed: true)
+        }
         applyOpacity()
         orderFrontRegardless()
+        if isArtworkCrop { restorePanel.orderFrontRegardless() }
     }
 
     func dismiss() {
@@ -190,11 +202,6 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
         frame.midX < area.midX ? .left : .right
     }
 
-    func compactAfterStartup() {
-        guard isVisible, expandedFrame == nil, let area = screen?.visibleFrame else { return }
-        stow(nearestEdge(in: area), in: area, dimmed: true)
-    }
-
     @objc private func stowFromButton() {
         guard let area = screen?.visibleFrame else { return }
         if expandedFrame != nil {
@@ -241,7 +248,7 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
     }
 
     private func showArtworkCrop(_ edge: Edge, in area: NSRect, from original: NSRect) {
-        let size = original.size
+        let size = videoHost.bounds.size
         let side = (size.width * Self.artworkWidthFraction).rounded()
         let crop = NSRect(x: edge == .left ? area.minX : area.maxX - side,
                           y: min(max(original.midY - side / 2, area.minY), area.maxY - side),

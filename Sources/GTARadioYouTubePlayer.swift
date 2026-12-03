@@ -12,7 +12,6 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
 
     enum Command: String { case play, pause, seek }
 
-    @Published private(set) var videoTitle: String?
     @Published private(set) var currentTrack: GTARadioTrack?
     @Published private(set) var view: GTARadioYouTubeWebView?
     private(set) var timeline: Timeline?
@@ -36,12 +35,15 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
     var onPauseRequested: (() -> Void)?
     var onResumeRequested: (() -> Void)?
     private var userPaused = false
-    enum PlayerState: Int { case ended = 0, playing, paused, buffering, cued }
-    @Published private(set) var playerState: PlayerState?
+    private enum PlayerState: Int { case ended = 0, playing, paused, buffering, cued }
+    private var playerState: PlayerState?
     private var canPauseFromMiniPlayer: Bool {
         !userPaused && (playerState == .playing || playerState == .buffering || startResult != nil || view == nil)
     }
     private var miniPlayer: GTARadioMiniPlayer?
+    private var prefersExpandedMiniPlayer = false
+
+    var overlayVideoSize: NSSize { miniPlayer?.expandedVideoSize ?? GTARadioMiniPlayer.preferredVideoSize }
     var miniPlayerVisible: Bool { miniPlayer?.isVisible == true }
 
     private var miniPlayerOpacity = GTARadioMiniPlayer.defaultOpacity
@@ -65,14 +67,20 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
         }
         panel.playing = canPauseFromMiniPlayer
         panel.setOpacity(expanded: miniPlayerOpacity, stowed: miniPlayerStowedOpacity)
-        panel.present(on: screen)
+        panel.present(on: screen, compact: !panel.isVisible && !prefersExpandedMiniPlayer)
         view?.move(to: panel.videoHost, resumeIfInterrupted: !userPaused)
     }
 
     func attachToOverlay(_ host: NSView, web: GTARadioYouTubeWebView) {
-        guard view === web, let window = host.window, window.isVisible, !window.ignoresMouseEvents, web.superview !== host else { return }
+        guard view === web, let window = host.window, !window.ignoresMouseEvents, web.superview !== host else { return }
         web.move(to: host, resumeIfInterrupted: miniPlayerVisible && !userPaused)
-        miniPlayer?.dismiss()
+        #if DEBUG
+        NSLog("VI RADIO video attached at %.0f × %.0f pt", web.bounds.width, web.bounds.height)
+        #endif
+        if let miniPlayer, miniPlayer.isVisible {
+            prefersExpandedMiniPlayer = !miniPlayer.isArtworkCrop
+            miniPlayer.dismiss()
+        }
     }
 
     var onPlaybackFailed: ((String) -> Void)?
@@ -163,9 +171,6 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
         try Task.checkCancellation()
         acquireAudioFocus()
         web.callAsyncJavaScript("window.enableStationSound();", arguments: [:], in: nil, in: .page, completionHandler: nil)
-        if !userPaused, let miniPlayer, web.window === miniPlayer {
-            miniPlayer.compactAfterStartup()
-        }
     }
 
     func pause() { send(.pause) }
@@ -186,13 +191,13 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
     }
 
     func stop() {
+        prefersExpandedMiniPlayer = false
         miniPlayer?.dismiss()
         userPaused = false
         playerState = nil
         finishStart(.failure(CancellationError()))
         tracks = nil
         timeline = nil
-        if videoTitle != nil { videoTitle = nil }
         timelineChanged.send(())
         if currentTrack != nil { currentTrack = nil }
         guard let web = view else { return }
@@ -244,8 +249,6 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
             web.updateVisibility()
         case "initialized":
             if userPaused { send(.pause) }
-        case "videoTitle":
-            if let title = body["title"] as? String, !title.isEmpty, title != videoTitle { videoTitle = title }
         case "playerState":
             let state = (body["state"] as? Int).flatMap(PlayerState.init(rawValue:))
             if playerState != state { playerState = state }
@@ -308,9 +311,13 @@ final class GTARadioYouTubeWebView: WKWebView {
         }
         changingHost = true
         removeFromSuperview()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         frame = host.bounds
         autoresizingMask = [.width, .height]
         host.addSubview(self)
+        layoutSubtreeIfNeeded()
+        CATransaction.commit()
         changingHost = false
         updateVisibility()
     }
@@ -348,21 +355,26 @@ final class GTARadioYouTubeWebView: WKWebView {
 
 struct GTARadioYouTubeView: View {
     @ObservedObject var player: GTARadioYouTubePlayer
+    let size: CGSize
 
     var body: some View {
-        if let web = player.view {
-            PlayerView(player: player, web: web)
-                .id(ObjectIdentifier(web))
-                .accessibilityIdentifier("vice-city-fm-player")
+        Group {
+            if let web = player.view {
+                PlayerView(player: player, web: web, size: size)
+                    .id(ObjectIdentifier(web))
+                    .accessibilityIdentifier("vice-city-fm-player")
+            }
         }
+        .frame(width: size.width, height: size.height)
     }
 
     private struct PlayerView: NSViewRepresentable {
         let player: GTARadioYouTubePlayer
         let web: GTARadioYouTubeWebView
+        let size: CGSize
 
         func makeNSView(context: Context) -> Host {
-            let host = Host()
+            let host = Host(frame: NSRect(origin: .zero, size: size))
             host.attach = { [weak player, weak web] host in
                 guard let web else { return }
                 player?.attachToOverlay(host, web: web)
@@ -370,19 +382,29 @@ struct GTARadioYouTubeView: View {
             return host
         }
 
-        func updateNSView(_ host: Host, context: Context) {
-        }
+        func updateNSView(_ host: Host, context: Context) {}
+
+        func sizeThatFits(_ proposal: ProposedViewSize, nsView: Host, context: Context) -> CGSize? { size }
     }
 
     private final class Host: NSView {
         var attach: ((NSView) -> Void)?
+        private var handedOff = false
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard window != nil else { return }
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.attach?(self)
-            }
+            attachIfSized()
+        }
+
+        override func layout() {
+            super.layout()
+            attachIfSized()
+        }
+
+        private func attachIfSized() {
+            guard !handedOff, window != nil, bounds.width > 0, bounds.height > 0 else { return }
+            handedOff = true
+            attach?(self)
         }
     }
 }

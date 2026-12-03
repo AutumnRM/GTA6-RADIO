@@ -37,7 +37,13 @@ struct GTARadioTrackList {
 
     func track(at time: TimeInterval) -> GTARadioTrack? {
         guard time.isFinite, time >= 0 else { return nil }
-        return tracks.last { Double($0.start) <= time }
+        guard let track = tracks.last(where: { Double($0.start) <= time }) else { return nil }
+        if track.artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           track.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            .range(of: #"(?i)^track\s+[0-9]+$"#, options: .regularExpression) != nil {
+            return nil
+        }
+        return track
     }
 }
 

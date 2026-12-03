@@ -74,6 +74,8 @@ private enum VIRadioGuideStep: Int {
     private let optionVolumeTap = VIOptionVolumeTap()
     weak var dial: DialState?
     private var panel: NSPanel?
+    private var cachedPanel: NSPanel?
+    private(set) var presentationID = 0
     private var monitor: Any?
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
@@ -107,6 +109,13 @@ private enum VIRadioGuideStep: Int {
     func configure(_ dial: DialState) {
         if self.dial !== dial {
             self.dial = dial
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self, weak dial] in
+                guard let self, let dial, self.dial === dial, self.panel == nil,
+                      self.cachedPanel == nil, let screen = NSScreen.main else { return }
+                let window = self.makePanel(for: dial, on: screen)
+                window.contentView?.layoutSubtreeIfNeeded()
+                self.cachedPanel = window
+            }
             libraryObserver = dial.$stations.combineLatest(dial.$source, dial.$art).sink { [weak self] _, _, _ in
                 DispatchQueue.main.async { self?.warmArtwork() }
             }
@@ -214,10 +223,10 @@ private enum VIRadioGuideStep: Int {
         #if DEBUG
         NSLog("VI RADIO shortcut received")
         #endif
-        show(holding: !(dial?.prefs.viToggleMode ?? false))
+        show(holding: !(dial?.prefs.viToggleMode ?? false), immediate: true)
     }
 
-    func show(holding: Bool = false, waitForShortcut: Bool = false, guideCompletion: (() -> Void)? = nil) {
+    func show(holding: Bool = false, waitForShortcut: Bool = false, immediate: Bool = false, guideCompletion: (() -> Void)? = nil) {
         guard let dial else { return }
         if isClosing, let old = panel { finishClosing(old) }
         if visible { dismiss(commit: false); return }
@@ -237,24 +246,17 @@ private enum VIRadioGuideStep: Int {
                         onDemandIndex: onDemandIndex)
         holdSession = holding
         scrollNavigation = VIRadioScrollNavigation()
-        let window = VIRadioPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        window.title = "VI radio"
-        window.identifier = NSUserInterfaceItemIdentifier("vi-radio-overlay")
-        window.level = .popUpMenu
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        window.backgroundColor = .clear
-        window.isOpaque = false
-        window.hasShadow = false
-        window.hidesOnDeactivate = false
-        window.isReleasedWhenClosed = false
-        window.acceptsMouseMovedEvents = dial.prefs.viShowIdleHints == true
-        let hosting = NSHostingView(rootView: VIRadioView(controller: self, dial: dial, artwork: artwork,
-            onDemandArtwork: onDemandArtwork, onDemandPlayback: onDemandPlayback, youtube: youtube))
-        hosting.focusRingType = .none
-        window.contentView = VIRadioBackdrop(foreground: hosting, frame: NSRect(origin: .zero, size: screen.frame.size),
+        presentationID += 1
+        let opensImmediately = immediate || onDemandIndex != nil
+        if opensImmediately { foregroundVisible = true }
+        let window = cachedPanel ?? makePanel(for: dial, on: screen)
+        cachedPanel = nil
+        if window.frame != screen.frame { window.setFrame(screen.frame, display: false) }
+        (window.contentView as? VIRadioBackdrop)?.update(
             strength: dial.prefs.viBackgroundStrength ?? VIRadioBackdrop.defaultStrength,
             darkness: dial.prefs.viBackgroundDarkness ?? VIRadioBackdrop.defaultDarkness)
-        let opensImmediately = onDemandIndex != nil
+        window.acceptsMouseMovedEvents = dial.prefs.viShowIdleHints == true
+        window.ignoresMouseEvents = false
         window.alphaValue = opensImmediately ? 1 : 0
         panel = window
         capsState = NSEvent.modifierFlags.contains(.capsLock)
@@ -336,7 +338,6 @@ private enum VIRadioGuideStep: Int {
             }
             return nil
         }
-        if opensImmediately { foregroundVisible = true }
         window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
         #if DEBUG
@@ -363,6 +364,26 @@ private enum VIRadioGuideStep: Int {
                 }
             }
         }
+    }
+
+    private func makePanel(for dial: DialState, on screen: NSScreen) -> NSPanel {
+        let window = VIRadioPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.title = "VI radio"
+        window.identifier = NSUserInterfaceItemIdentifier("vi-radio-overlay")
+        window.level = .popUpMenu
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        window.backgroundColor = .clear
+        window.isOpaque = false
+        window.hasShadow = false
+        window.hidesOnDeactivate = false
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: VIRadioView(controller: self, dial: dial, artwork: artwork,
+            onDemandArtwork: onDemandArtwork, onDemandPlayback: onDemandPlayback, youtube: youtube))
+        hosting.focusRingType = .none
+        window.contentView = VIRadioBackdrop(foreground: hosting, frame: NSRect(origin: .zero, size: screen.frame.size),
+            strength: dial.prefs.viBackgroundStrength ?? VIRadioBackdrop.defaultStrength,
+            darkness: dial.prefs.viBackgroundDarkness ?? VIRadioBackdrop.defaultDarkness)
+        return window
     }
 
     private func matches(_ binding: VIShortcut, event: NSEvent) -> Bool {
@@ -420,11 +441,34 @@ private enum VIRadioGuideStep: Int {
     }
     func selectCategory(_ category: VIRadioCategory) {
         guard !isClosing, category != self.category else { return }
+        let returnsFromOnDemand = self.category == .onDemand && category == .radio
+            && guideStep == nil && onDemandPlayback.activeStationID != nil
+        let highlightedRadio = returnsFromOnDemand
+            ? navigation[.radio].index(count: stations.count).map { stations[$0] }
+            : nil
+        let switchesFromPlayingRadio = self.category == .radio && category == .onDemand
+            && dial?.source?.isRadio == true && dial?.playback == .playing && onDemandPlayback.activeStationID == nil
         activity()
-        if self.category == .onDemand, onDemandPlayback.activeStationID != nil, onDemandPlayback.wantsToPlay {
+        if highlightedRadio == nil, self.category == .onDemand,
+           onDemandPlayback.activeStationID != nil, onDemandPlayback.wantsToPlay {
             youtube.showMiniPlayer(on: panel?.screen)
         }
-        navigation.category = category
+        if category == .onDemand {
+            let active = onDemandPlayback.activeStationID.flatMap { id in
+                onDemandStations.firstIndex { $0.id == id }
+            }
+            let playable = onDemandStations.indices.filter { index in
+                onDemandStations[index].sources.contains { $0.type == .youtube }
+            }
+            navigation.enterOnDemand(activeIndex: active, playableIndices: playable, stationCount: onDemandStations.count)
+        } else {
+            navigation.category = category
+        }
+        if let highlightedRadio {
+            play(highlightedRadio)
+        } else if switchesFromPlayingRadio, let station = selectedOnDemandStation {
+            startOnDemand(station)
+        }
     }
     func move(_ amount: Int) {
         let category = category
@@ -591,13 +635,15 @@ private enum VIRadioGuideStep: Int {
             // Release mouse input immediately; keyboard events are swallowed only during the fade.
             window.ignoresMouseEvents = true
             if animated {
+                let closingPresentation = presentationID
                 NSAnimationContext.runAnimationGroup { context in
                     context.duration = 0.22
                     context.timingFunction = CAMediaTimingFunction(name: .easeIn)
                     window.animator().alphaValue = 0
                 } completionHandler: { [weak self, weak window] in
                     Task { @MainActor in
-                        guard let self, let window, self.panel === window else { return }
+                        guard let self, let window, self.panel === window, self.isClosing,
+                              self.presentationID == closingPresentation else { return }
                         self.finishClosing(window)
                     }
                 }
@@ -612,8 +658,7 @@ private enum VIRadioGuideStep: Int {
         optionVolumeTap.stop()
         if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
         window.orderOut(nil)
-        window.contentView = nil
-        window.close()
+        cachedPanel = window
         panel = nil
         isClosing = false
         guideStep = nil
@@ -636,6 +681,8 @@ private enum VIRadioGuideStep: Int {
         onDemandPlayback.stop()
         guideCompletion = nil
         dismiss(commit: false, animated: false)
+        cachedPanel?.close()
+        cachedPanel = nil
         if let hotKey { UnregisterEventHotKey(hotKey); self.hotKey = nil }
         if let handler { RemoveEventHandler(handler); self.handler = nil }
         configured = nil
@@ -725,9 +772,8 @@ private struct VIRadioView: View {
             }
             .overlay(alignment: .bottomLeading) {
                 if controller.showsYouTubePlayer {
-                    let playerWidth = min(560, max(440, geometry.size.width * 0.28))
-                    GTARadioYouTubeView(player: youtube)
-                        .frame(width: playerWidth, height: playerWidth * 9 / 16)
+                    GTARadioYouTubeView(player: youtube, size: youtube.overlayVideoSize)
+                        .id(controller.presentationID)
                         .clipShape(.rect(cornerRadius: 26, style: .continuous))
                         .opacity(0.75)
                         .padding(.leading, geometry.size.width * 0.017)

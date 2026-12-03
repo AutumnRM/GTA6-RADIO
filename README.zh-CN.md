@@ -41,13 +41,13 @@
   </tr>
 </table>
 
-## v2.3.1 更新内容
+## v2.3.2 更新内容
 
-- **ON DEMAND** 可在 VI RADIO 播放 YouTube 电台，退出选台界面后在悬浮窗继续播放。
-- **播放器主题** 显示当前曲目，支持拖动时间轴和快进快退 15 秒。点 Radio 可以回到常规主题，点播会继续。
-- **悬浮窗** 支持贴边收纳，可在「设置 → VI Radio」分别调整展开和收纳时的不透明度。
+- ON DEMAND 显示歌名与歌手，匹配成功时显示专辑封面和 Apple Music 链接。
+- 视频悬浮窗默认贴边收纳，展开后的画面与 VI RADIO 使用相同尺寸。
+- 播放中切换 RADIO 和 ON DEMAND 时，跟随当前高亮的电台。
 
-[查看完整的 2.3.1 发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.1) · [所有版本](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases)
+[查看完整发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.2)
 
 ## 在 Mac 上安装
 

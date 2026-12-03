@@ -308,19 +308,33 @@ enum Catalog {
         return try songMatch(in: data, for: track)
     }
 
+    static func songMatch(title: String, artist: String) async throws -> SongMatch? {
+        let query = SongQuery(title: title, artist: artist)
+        let data = try await request(url("https://itunes.apple.com/search",
+                                         ["term": "\(artist) \(title)", "entity": "song", "limit": "25"]))
+        return try songMatch(in: data, query: query)
+    }
+
     static func songMatch(in data: Data, for track: String) throws -> SongMatch? {
+        try songMatch(in: data, query: SongQuery(track))
+    }
+
+    private static func songMatch(in data: Data, query: SongQuery) throws -> SongMatch? {
         struct Result: Decodable {
             struct Track: Decodable {
                 var trackName, artistName, artworkUrl100, trackViewUrl: String?
             }
             var results: [Track]
         }
-        let query = SongQuery(track)
         let results = try JSONDecoder().decode(Result.self, from: data).results
         let exact = results.filter { query.matches(title: $0.trackName, artist: $0.artistName, exact: true) }
         let relaxed = results.filter { query.matches(title: $0.trackName, artist: $0.artistName) }
-        let match = exact.first { webURL($0.artworkUrl100) != nil }
-            ?? relaxed.first { webURL($0.artworkUrl100) != nil }
+        func bestLinked(_ candidates: [Result.Track]) -> Result.Track? {
+            let linked = candidates.filter { webURL($0.trackViewUrl) != nil }
+            return linked.first { webURL($0.artworkUrl100) != nil } ?? linked.first
+        }
+        let match = bestLinked(exact) ?? bestLinked(relaxed)
+            ?? (exact + relaxed).first { webURL($0.artworkUrl100) != nil }
             ?? exact.first ?? relaxed.first
         guard let match else { return nil }
         let originalArtwork = webURL(match.artworkUrl100)
@@ -332,6 +346,11 @@ enum Catalog {
         private let first: String
         private let second: String
 
+        init(title: String, artist: String) {
+            first = Self.normalized(Self.withoutFeaturedCredit(title))
+            second = Self.normalized(artist)
+        }
+
         init(_ track: String) {
             let separator = [" – ", " — ", " - "].compactMap { track.range(of: $0) }.min { $0.lowerBound < $1.lowerBound }
             first = Self.normalized(separator.map { String(track[..<$0.lowerBound]) } ?? track)
@@ -339,6 +358,7 @@ enum Catalog {
         }
 
         func matches(title: String?, artist: String?, exact: Bool = false) -> Bool {
+            let baseCatalogTitle = Self.baseTitle(Self.normalized(Self.withoutFeaturedCredit(title ?? "")))
             let title = Self.normalized(title)
             guard !first.isEmpty, !title.isEmpty else { return false }
             if second.isEmpty { return title == first }
@@ -349,15 +369,23 @@ enum Catalog {
             ).components(separatedBy: .newlines).map(Self.normalized) ?? []
             func sameSong(_ expectedTitle: String, _ expectedArtist: String) -> Bool {
                 if exact { return title == expectedTitle && normalizedArtist == expectedArtist }
-                let sameTitle = title == expectedTitle || Self.baseTitle(title) == Self.baseTitle(expectedTitle)
+                let sameTitle = title == expectedTitle || baseCatalogTitle == Self.baseTitle(expectedTitle)
                 return sameTitle && (normalizedArtist == expectedArtist || credits.contains(expectedArtist))
             }
             return sameSong(first, second) || sameSong(second, first)
         }
 
         private static func normalized(_ text: String?) -> String {
-            (text ?? "").folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            (text ?? "").replacingOccurrences(of: "'", with: "")
+                .replacingOccurrences(of: "’", with: "")
+                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
                 .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ")
+        }
+
+        private static func withoutFeaturedCredit(_ title: String) -> String {
+            title.replacingOccurrences(of: #"(?i)\s*[\[(](?:(?:feat\.?|ft\.?|featuring)\s+[^\])]+|original)[\])]\s*$"#,
+                                       with: "", options: .regularExpression)
+                .replacingOccurrences(of: "&", with: " and ")
         }
 
         private static func baseTitle(_ value: String) -> String {

@@ -10,6 +10,21 @@ struct OnDemandTheme: View {
     let returnToRadio: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var logo: NSImage?
+    @State private var songDetails: SongDetails?
+
+    private struct SongKey: Equatable {
+        let stationID: String
+        let track: GTARadioTrack
+    }
+
+    private struct SongDetails {
+        let key: SongKey
+        let link: URL?
+        var cover: CGImage?
+    }
+
+    private var songKey: SongKey? { player.currentTrack.map { SongKey(stationID: station.id, track: $0) } }
+    private var activeSongDetails: SongDetails? { songDetails?.key == songKey ? songDetails : nil }
 
     private let pink = Color(red: 0.99, green: 0.62, blue: 0.80)
     private let muted = Color(red: 0.76, green: 0.68, blue: 0.78)
@@ -38,6 +53,7 @@ struct OnDemandTheme: View {
         .task(id: station.id) {
             logo = controller.onDemandArtworkURL(for: station).flatMap(NSImage.init(contentsOf:))
         }
+        .task(id: songKey) { await loadSongDetails(for: songKey) }
         .accessibilityIdentifier("on-demand-theme")
     }
 
@@ -70,7 +86,12 @@ struct OnDemandTheme: View {
         let artworkSize = compact ? min(74, width * 0.16) : min(190, width * 0.20)
         return HStack(spacing: compact ? 15 : 30) {
             Group {
-                if let logo {
+                if let cover = activeSongDetails?.cover {
+                    Image(decorative: cover, scale: 1)
+                        .resizable()
+                        .scaledToFit()
+                        .accessibilityLabel("Album artwork")
+                } else if let logo {
                     Image(nsImage: logo)
                         .resizable()
                         .scaledToFit()
@@ -88,8 +109,8 @@ struct OnDemandTheme: View {
             .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 9))
             .contentTransition(.opacity)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: station.id)
-            stationDetails(compact: compact)
-                .frame(maxWidth: width * (compact ? 0.58 : 0.48), alignment: .leading)
+            trackInformation(compact: compact)
+                .frame(maxWidth: width * (compact ? 0.58 : 0.46), alignment: .leading)
             Spacer(minLength: 0)
         }
         .padding(compact ? 7 : 25)
@@ -106,47 +127,65 @@ struct OnDemandTheme: View {
         }
     }
 
-    private func stationDetails(compact: Bool) -> some View {
-        let track = player.currentTrack
-        let title = track?.title ?? player.videoTitle ?? station.name
-        let artist = track?.artist ?? "YouTube"
-        return VStack(alignment: .leading, spacing: compact ? 2 : 7) {
-            Text("ON DEMAND · VI RADIO")
-                .font(.custom("BarlowCondensed-SemiBold", size: compact ? 11 : 14))
-                .tracking(2.1)
-                .foregroundStyle(pink)
-            Text(station.name)
-                .font(.custom("BarlowCondensed-SemiBold", size: compact ? 15 : 22))
-                .foregroundStyle(muted)
-                .lineLimit(1)
-            Text(title)
-                .font(.custom("BarlowCondensed-SemiBold", size: compact ? 24 : 52))
-                .lineLimit(compact ? 1 : 2)
-                .minimumScaleFactor(0.7)
-                .contentTransition(.opacity)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: title)
-            if !artist.isEmpty {
-                Text(artist)
-                    .font(.custom("BarlowCondensed-Regular", size: compact ? 14 : 22))
-                    .foregroundStyle(muted)
-                    .lineLimit(1)
-                    .contentTransition(.opacity)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: artist)
+    private func trackInformation(compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 2 : 8) {
+            if let track = player.currentTrack {
+                HStack(spacing: 7) {
+                    if activeSongDetails?.cover != nil, let logo {
+                        Image(nsImage: logo)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: compact ? 18 : 28, height: compact ? 18 : 28)
+                            .accessibilityHidden(true)
+                    }
+                    Text(station.name)
+                        .font(.custom("BarlowCondensed-SemiBold", size: compact ? 15 : 22))
+                        .foregroundStyle(pink)
+                        .lineLimit(1)
+                }
+
+                Text(track.title)
+                    .font(.custom("BarlowCondensed-SemiBold", size: compact ? 22 : 47))
+                    .lineLimit(compact ? 1 : 2)
+                    .minimumScaleFactor(0.65)
+
+                if !track.artist.isEmpty {
+                    Text(track.artist)
+                        .font(.custom("BarlowCondensed-Regular", size: compact ? 13 : 21))
+                        .foregroundStyle(muted)
+                        .lineLimit(1)
+                }
+
+                if let link = activeSongDetails?.link {
+                    CoverFlowAppleMusicButton(url: link)
+                        .padding(.top, compact ? 0 : 6)
+                }
+            } else {
+                Text(station.name)
+                    .font(.custom("BarlowCondensed-SemiBold", size: compact ? 24 : 52))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.65)
             }
-            Label(status, systemImage: "circle.fill")
-                .font(.custom("BarlowCondensed-SemiBold", size: compact ? 10 : 12))
-                .tracking(1.2)
-                .foregroundStyle(playback.wantsToPlay ? pink : muted)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentTransition(.opacity)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: songKey)
     }
 
-    private var status: String {
-        if !playback.wantsToPlay { return "PAUSED" }
-        if player.playerState == .buffering { return "BUFFERING" }
-        if case .starting = playback.state { return "LOADING" }
-        if player.playerState == .paused { return "PAUSED" }
-        return "PLAYING"
+    private func loadSongDetails(for key: SongKey?) async {
+        guard let key else {
+            songDetails = nil
+            return
+        }
+        let track = key.track
+        let artist = track.artist.components(separatedBy: " / ").first ?? track.artist
+        guard !track.title.isEmpty, !artist.isEmpty,
+              let song = try? await Catalog.songMatch(title: track.title, artist: artist),
+              !Task.isCancelled else { return }
+        songDetails = SongDetails(key: key, link: song.appleMusicURL, cover: nil)
+        if let artwork = song.originalArtwork ?? song.artwork,
+           let cover = await CoverFlowArtwork.load(artwork), !Task.isCancelled {
+            songDetails?.cover = cover
+        }
     }
 
     private func transport(compact: Bool) -> some View {

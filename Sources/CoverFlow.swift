@@ -119,19 +119,7 @@ struct CoverFlow<Country: View, Library: View, Options: View>: View {
                                let url = dial.appleMusicURL,
                                playingArtwork != item.stationArtwork, artwork.image(for: playingArtwork) != nil,
                                songCoverHovered || songLinkHovered {
-                                Button {
-                                    NSWorkspace.shared.open(url)
-                                } label: {
-                                    (Text("open in  ").fontWeight(.semibold) + Text("music").fontWeight(.black))
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 7)
-                                        .background(.black.opacity(0.48), in: Capsule())
-                                        .overlay(Capsule().strokeBorder(.white.opacity(0.14)))
-                                }
-                                .buttonStyle(.plain)
-                                .fixedSize()
+                                CoverFlowAppleMusicButton(url: url)
                                 .offset(y: 47 + size * (0.13 + 0.10 * dwellAmount) * focus / 2)
                                 .onHover { hovering in
                                     songLinkHovered = hovering
@@ -777,5 +765,25 @@ private struct FlowCover: View {
             Image(systemName: "radio").font(.system(size: size * 0.23, weight: .light))
                 .foregroundStyle(.white.opacity(0.53))
         }
+    }
+}
+
+struct CoverFlowAppleMusicButton: View {
+    let url: URL
+
+    var body: some View {
+        Button { NSWorkspace.shared.open(url) } label: {
+            (Text("open in  ").fontWeight(.semibold) + Text("music").fontWeight(.black))
+                .font(.system(size: 12))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(.black.opacity(0.48), in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.14)))
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel("Open in Apple Music")
+        .help("Open this song in Apple Music")
     }
 }

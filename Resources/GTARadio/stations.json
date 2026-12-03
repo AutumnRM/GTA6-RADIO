@@ -194,6 +194,7 @@
   {
     "id": "the-sniper-of-la-perle",
     "name": "The Sniper of La Perle",
+    "logoFilename": "the-sniper-of-la-perle.png",
     "sources": [
       {
         "type": "youtube",
@@ -205,6 +206,7 @@
   {
     "id": "the-vault-radio",
     "name": "The Vault Radio",
+    "logoFilename": "the-vault-radio.png",
     "sources": [
       {
         "type": "youtube",

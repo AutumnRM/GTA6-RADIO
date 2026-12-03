@@ -20,14 +20,14 @@ private final class TestAdapter: GTARadioPlaybackAdapter {
 struct Test {
     static func main() async throws {
         testNavigation()
+        testOnDemandHighlight()
         testScrollNavigation()
         let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let catalog = try GTARadioCatalog(directory: directory)
         precondition(catalog.stations.count == 25)
         precondition(Set(catalog.stations.map(\.id)).count == catalog.stations.count)
-        let textLogoIDs: Set<String> = ["the-sniper-of-la-perle", "the-vault-radio"]
-        precondition(Set(catalog.stations.filter { $0.logoFilename == nil }.map(\.id)) == textLogoIDs)
-        precondition(Set(catalog.stations.compactMap(\.logoFilename)).count == catalog.stations.count - textLogoIDs.count)
+        precondition(catalog.stations.allSatisfy { $0.logoFilename != nil })
+        precondition(Set(catalog.stations.compactMap(\.logoFilename)).count == catalog.stations.count)
         precondition(catalog.stations.allSatisfy { !$0.name.isEmpty })
         let viceCity = catalog.stations.first { $0.id == "vice-city-fm" }
         precondition(viceCity?.sources.count == 1 && viceCity?.sources.first?.type == .youtube)
@@ -42,8 +42,12 @@ struct Test {
             _ = try GTARadioTrackList(url: directory.appendingPathComponent(name + ".json"))
         }
         let radioOnU = try GTARadioTrackList(url: directory.appendingPathComponent("radio-on-u-tracks.json"))
+        let vcrr = try GTARadioTrackList(url: directory.appendingPathComponent("vcrr-tracks.json"))
+        precondition(vcrr.track(at: 967.999)?.title == "Off My Chest")
+        precondition(vcrr.track(at: 1212) == nil)
+        precondition(vcrr.track(at: 1248)?.title == "Count Up")
         precondition(radioOnU.track(at: 11.999) == nil)
-        precondition(radioOnU.track(at: 12)?.title == "Track 2250  Ragnampaiza Version")
+        precondition(radioOnU.track(at: 12)?.title == "Ragnampaiza Version")
         precondition(catalog.stations.contains { $0.name == "WorldWide FM" })
         precondition(catalog.stations.contains { $0.name == "The Chamber 106.6" })
         guard let trackListName = viceCity?.sources.first?.trackList else {
@@ -123,6 +127,26 @@ struct Test {
         scroll = VIRadioScrollNavigation()
         precondition(scroll.step(horizontal: 37, vertical: 9, precise: true, inGesture: true, at: 2) == .station(-1))
         precondition(scroll.step(horizontal: 38, vertical: 2, precise: true, inGesture: true, at: 2.1) == .station(-1))
+    }
+
+    private static func testOnDemandHighlight() {
+        var navigation = VIRadioNavigation()
+        navigation.open(radioIndex: 0)
+        navigation.enterOnDemand(activeIndex: nil, playableIndices: [2], stationCount: 5)
+        precondition(navigation[.onDemand].index(count: 5) == 2)
+        navigation[.onDemand].move(1)
+        navigation.category = .radio
+        navigation.enterOnDemand(activeIndex: nil, playableIndices: [0], stationCount: 5)
+        precondition(navigation[.onDemand].index(count: 5) == 3)
+
+        navigation.open(radioIndex: 0)
+        navigation.enterOnDemand(activeIndex: nil, playableIndices: [1], stationCount: 5)
+        precondition(navigation[.onDemand].index(count: 5) == 1)
+
+        navigation.open(radioIndex: 0, onDemandIndex: 4)
+        navigation.category = .radio
+        navigation.enterOnDemand(activeIndex: nil, playableIndices: [1], stationCount: 5)
+        precondition(navigation[.onDemand].index(count: 5) == 4)
     }
 
     private static func testPlayback(_ station: GTARadioStation) async throws {

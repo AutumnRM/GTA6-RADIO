@@ -6,6 +6,22 @@
         <description>Radio Dial releases</description>
         <language>en</language>
         <item>
+            <title>2.3.2</title>
+            <pubDate>Thu, 03 Dec 2026 09:09:05 +0800</pubDate>
+            <sparkle:version>13</sparkle:version>
+            <sparkle:shortVersionString>2.3.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h2>Radio Dial 2.3.2</h2>
+<ul>
+  <li>ON DEMAND shows the current song, artist, album artwork, and an Apple Music link when a match is available.</li>
+  <li>The floating player opens docked by default. Expanded and docked opacity now default to 70% and 1%.</li>
+  <li>VI RADIO reuses its window and shares the floating player's video dimensions. Switching between playing RADIO and ON DEMAND follows the highlighted station.</li>
+  <li>Cleaned up Radio On-U track labels and improved Apple Music matching for featured credits and punctuation. Unknown tracks fall back to the station name.</li>
+</ul>
+]]></description>
+            <enclosure url="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/v2.3.2/Radio-Dial-macOS.zip" length="14199907" type="application/octet-stream" sparkle:edSignature="FklEEeGO59z28fIbzr43jlb7L7neXRjmxoWcoRYrwoS4gnyA/qBmW6ewW+1kdT12plMDuixZ9h4xTvt4PH0rAw=="/>
+        </item>
+        <item>
             <title>2.3.1</title>
             <pubDate>Thu, 03 Dec 2026 00:15:37 +0800</pubDate>
             <sparkle:version>12</sparkle:version>
@@ -38,22 +54,6 @@
 <p>macOS 14 or later · Apple silicon and Intel. Locally signed and not notarized by Apple.</p>
 ]]></description>
             <enclosure url="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/v2.2.2/Radio-Dial-macOS.zip" length="8979659" type="application/octet-stream" sparkle:edSignature="UrgM3oKf8X3s3qIPlEIwdB+/EBKg8GhcUNHmhesH+rN8AwoBjK2jmGuQix0ZbvF702GOy0B54cMv6LjL159kBw=="/>
-        </item>
-        <item>
-            <title>2.2.1</title>
-            <pubDate>Thu, 26 Nov 2026 12:49:49 +0800</pubDate>
-            <sparkle:version>9</sparkle:version>
-            <sparkle:shortVersionString>2.2.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description><![CDATA[<h2>Radio Dial 2.2.1</h2>
-<ul>
-<li>Self Radio follows audio from other apps and can hand playback back to Apple Music or Spotify. Supported players can also supply track details and artwork. System audio detection requires macOS 14.2 or later.</li>
-<li>A guided setup walks through the player, VI Radio shortcuts and optional permissions. Replay it from Settings.</li>
-<li>Cover Flow improves station-logo framing, artwork caching and transitions when playback changes.</li>
-<li>Radio Dial handles station announcements and incomplete track metadata more reliably, and checks song and artist matches before using catalog artwork.</li>
-</ul>
-]]></description>
-            <enclosure url="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/v2.2.1/Radio-Dial-macOS.zip" length="6241843" type="application/octet-stream" sparkle:edSignature="u4UMISPjaluoATPQUFZecRcLJU7irom57mpkNCH3gKOc1fUkTNcDpS7rnsf2rb1L4KR1nmxM86OdFBC2ihuTAw=="/>
         </item>
     </channel>
 </rss>

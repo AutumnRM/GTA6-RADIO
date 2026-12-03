@@ -122,6 +122,7 @@ private enum VIRadioGuideStep: Int {
             }
         }
         warmArtwork()
+        youtube.setOverlayOpacity(dial.prefs.viOverlayVideoOpacity ?? GTARadioYouTubePlayer.defaultOverlayOpacity)
         youtube.setMiniPlayerOpacity(expanded: dial.prefs.viMiniPlayerOpacity ?? GTARadioMiniPlayer.defaultOpacity,
                                      stowed: dial.prefs.viMiniPlayerStowedOpacity ?? GTARadioMiniPlayer.defaultStowedOpacity)
         (panel?.contentView as? VIRadioBackdrop)?.update(
@@ -788,7 +789,8 @@ private struct VIRadioView: View {
                     GTARadioYouTubeView(player: youtube, size: youtube.overlayVideoSize)
                         .id(controller.presentationID)
                         .clipShape(.rect(cornerRadius: 26, style: .continuous))
-                        .opacity(0.75)
+                        .opacity(dial.prefs.viOverlayVideoOpacity ?? GTARadioYouTubePlayer.defaultOverlayOpacity)
+                        .allowsHitTesting((dial.prefs.viOverlayVideoOpacity ?? GTARadioYouTubePlayer.defaultOverlayOpacity) > 0)
                         .padding(.leading, geometry.size.width * 0.017)
                         .padding(.bottom, geometry.size.height * 0.027)
                 }
@@ -1309,7 +1311,7 @@ struct VIRadioSettings: View {
     @State private var keyError = ""
     private func miniPlayerOpacitySlider(_ title: String, value: Binding<Double>) -> some View {
         HStack {
-            Text(title).frame(width: 115, alignment: .leading)
+            Text(title).frame(width: 146, alignment: .leading)
             Slider(value: value, in: 0...1, step: 0.01)
                 .accessibilityLabel(title)
             Text(value.wrappedValue.formatted(.percent.precision(.fractionLength(0))))
@@ -1364,6 +1366,9 @@ struct VIRadioSettings: View {
             miniPlayerOpacitySlider("Expanded opacity",
                 value: Binding(get: { dial.prefs.viMiniPlayerOpacity ?? GTARadioMiniPlayer.defaultOpacity },
                                set: { dial.prefs.viMiniPlayerOpacity = $0 }))
+            miniPlayerOpacitySlider("VI RADIO video opacity",
+                value: Binding(get: { dial.prefs.viOverlayVideoOpacity ?? GTARadioYouTubePlayer.defaultOverlayOpacity },
+                               set: { dial.prefs.viOverlayVideoOpacity = $0 }))
             miniPlayerOpacitySlider("Docked opacity",
                 value: Binding(get: { dial.prefs.viMiniPlayerStowedOpacity ?? GTARadioMiniPlayer.defaultStowedOpacity },
                                set: { dial.prefs.viMiniPlayerStowedOpacity = $0 }))

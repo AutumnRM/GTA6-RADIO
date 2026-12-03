@@ -34,12 +34,12 @@ install_radio_dial() (
     /bin/rm -rf "$scratch"' EXIT
 
     echo "Downloading Radio DIAL…"
-    /usr/bin/curl -fsSL --retry 2 -o "$scratch/Radio-Dial-macOS.zip" "$release/Radio-Dial-macOS.zip"
-    /usr/bin/curl -fsSL --retry 2 -o "$scratch/Radio-Dial-macOS.zip.sha256" "$release/Radio-Dial-macOS.zip.sha256"
+    /usr/bin/curl -fsSL --retry 2 -o "$scratch/Radio-Dial-macOS-build15.zip" "$release/Radio-Dial-macOS-build15.zip"
+    /usr/bin/curl -fsSL --retry 2 -o "$scratch/Radio-Dial-macOS-build15.zip.sha256" "$release/Radio-Dial-macOS-build15.zip.sha256"
     (
         cd "$scratch"
-        /usr/bin/shasum -a 256 -c Radio-Dial-macOS.zip.sha256
-        /usr/bin/ditto -x -k Radio-Dial-macOS.zip .
+        /usr/bin/shasum -a 256 -c Radio-Dial-macOS-build15.zip.sha256
+        /usr/bin/ditto -x -k Radio-Dial-macOS-build15.zip .
     )
     /usr/bin/codesign --verify --deep --strict "$scratch/Radio Dial.app"
 

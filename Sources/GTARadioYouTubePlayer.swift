@@ -46,6 +46,15 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
     var overlayVideoSize: NSSize { miniPlayer?.expandedVideoSize ?? GTARadioMiniPlayer.preferredVideoSize }
     var miniPlayerVisible: Bool { miniPlayer?.isVisible == true }
 
+    static let defaultOverlayOpacity = 0.75
+    private var overlayOpacity = GTARadioYouTubePlayer.defaultOverlayOpacity
+
+    func setOverlayOpacity(_ opacity: Double) {
+        guard overlayOpacity != opacity else { return }
+        overlayOpacity = opacity
+        view?.overlayOpacity = opacity
+    }
+
     private var miniPlayerOpacity = GTARadioMiniPlayer.defaultOpacity
     private var miniPlayerStowedOpacity = GTARadioMiniPlayer.defaultStowedOpacity
 
@@ -150,6 +159,7 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
         configuration.userContentController.addUserScript(WKUserScript(source: "window.stationVideoID = '\(id)'; window.stationInitiallyPaused = \(userPaused);",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web.uiDelegate = self
+        web.overlayOpacity = overlayOpacity
 
         try await withCheckedThrowingContinuation { continuation in
             startResult = continuation
@@ -303,6 +313,13 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
 @MainActor
 final class GTARadioYouTubeWebView: WKWebView {
     private var changingHost = false
+    var overlayOpacity = GTARadioYouTubePlayer.defaultOverlayOpacity {
+        didSet {
+            guard (oldValue > 0) != (overlayOpacity > 0), let window,
+                  !(window is GTARadioMiniPlayer) else { return }
+            updateVisibility()
+        }
+    }
 
     func move(to host: NSView, resumeIfInterrupted: Bool) {
         if resumeIfInterrupted {
@@ -342,7 +359,7 @@ final class GTARadioYouTubeWebView: WKWebView {
     var isPlaybackVisible: Bool {
         guard let window, window.isVisible, window.isOnActiveSpace, !window.isMiniaturized,
               window.occlusionState.contains(.visible) else { return false }
-        return window is GTARadioMiniPlayer ? window.alphaValue > 0 : window.alphaValue >= 0.99
+        return window is GTARadioMiniPlayer ? window.alphaValue > 0 : window.alphaValue >= 0.99 && overlayOpacity > 0
     }
 
     @objc func updateVisibility() {

@@ -43,6 +43,7 @@
 
 ## What’s new in v2.3.3
 
+- Adjust the expanded video, VI RADIO video, and docked logo opacity independently.
 - Restored all 25 ON DEMAND station logos in the downloadable app.
 - The VI RADIO shortcut shows the selector before moving the playing video back into it.
 

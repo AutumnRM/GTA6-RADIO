@@ -37,6 +37,7 @@ struct Preferences: Codable {
     var viImmediatePlayback: Bool?
     var viShowIdleHints: Bool?
     var viOnDemandShowsSystemProgress: Bool?
+    var viOverlayVideoOpacity: Double?
     var viMiniPlayerOpacity: Double?
     var viMiniPlayerStowedOpacity: Double?
     var viShortcut: VIShortcut?

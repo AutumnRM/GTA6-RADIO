@@ -68,6 +68,7 @@ private enum VIRadioGuideStep: Int {
     private(set) lazy var onDemandStations = onDemandCatalog?.stations ?? []
     private(set) lazy var onDemandLogos = onDemandStations.map { onDemandCatalog?.logoURL(for: $0) }
     private var libraryObserver: AnyCancellable?
+    private var edgePlaybackObserver: AnyCancellable?
     @Published var shortcutStatus = ""
     @Published var shortcutUnavailable = false
     @Published private(set) var volumeTapFailure: VIOptionVolumeTap.Failure?
@@ -116,6 +117,9 @@ private enum VIRadioGuideStep: Int {
                 let window = self.makePanel(for: dial, on: screen)
                 window.contentView?.layoutSubtreeIfNeeded()
                 self.cachedPanel = window
+            }
+            edgePlaybackObserver = dial.$playback.sink { [weak youtube] playback in
+                youtube?.setLocalRadioAudible(playback == .playing || playback == .connecting)
             }
             libraryObserver = dial.$stations.combineLatest(dial.$source, dial.$art).sink { [weak self] _, _, _ in
                 DispatchQueue.main.async { self?.warmArtwork() }
@@ -605,7 +609,9 @@ private enum VIRadioGuideStep: Int {
             guard let dial = self?.dial, dial.playback == .playing || dial.playback == .connecting else { return }
             dial.togglePlayback()
         }
-        if (!visible || category != .onDemand), onDemandPlayback.activeStationID == station.id {
+        guard onDemandPlayback.activeStationID == station.id else { return }
+        youtube.selectEdgeStation(station.id, logo: onDemandArtworkURL(for: station))
+        if !visible || category != .onDemand {
             youtube.showMiniPlayer(on: playbackScreen)
         }
     }
@@ -700,6 +706,8 @@ private enum VIRadioGuideStep: Int {
         configured = nil
         libraryObserver?.cancel()
         libraryObserver = nil
+        edgePlaybackObserver?.cancel()
+        edgePlaybackObserver = nil
         dial = nil
     }
 }

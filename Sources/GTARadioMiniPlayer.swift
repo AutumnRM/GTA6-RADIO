@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 @MainActor
 final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
@@ -26,7 +27,9 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
     private let playbackButton = NSButton()
     private let stowButton = NSButton()
     private let dragHandle = NSButton()
+    let edgeHandle = OnDemandEdgeHandle()
     private lazy var restorePanel = makeRestorePanel()
+    private var edgeErrorDismissal: Task<Void, Never>?
     private var positionRestored = false
     private var expandedFrame: NSRect?
     private var stowedEdge: Edge?
@@ -122,6 +125,7 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
     }
 
     func present(on preferredScreen: NSScreen?, compact: Bool) {
+        if edgeErrorDismissal != nil { dismiss() }
         if !positionRestored {
             if let saved = UserDefaults.standard.string(forKey: Self.frameKey) {
                 setFrame(NSRectFromString(saved), display: false)
@@ -137,15 +141,31 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
         }
         applyOpacity()
         orderFrontRegardless()
-        if isArtworkCrop { restorePanel.orderFrontRegardless() }
+        if isArtworkCrop {
+            restorePanel.orderFrontRegardless()
+            restorePanel.updateHandleVisibility()
+        }
+    }
+
+    func showEdgeErrorIfDocked() -> Bool {
+        guard isArtworkCrop, restorePanel.isVisible else { return false }
+        orderOut(nil)
+        edgeErrorDismissal?.cancel()
+        edgeErrorDismissal = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            self?.dismiss()
+        }
+        return true
     }
 
     func dismiss() {
+        edgeErrorDismissal?.cancel()
+        edgeErrorDismissal = nil
         dragOffset = nil
         let restore = expandedFrame
         expandedFrame = nil
         stowedEdge = nil
-        restorePanel.orderOut(nil)
+        hideRestorePanel()
         hideControls()
         orderOut(nil)
         isArtworkCrop = false
@@ -230,9 +250,10 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
     }
 
     @objc private func restoreFromEdge() {
+        if edgeErrorDismissal != nil { dismiss(); return }
         guard let restore = expandedFrame else { return }
         let wasCropped = isArtworkCrop
-        restorePanel.orderOut(nil)
+        hideRestorePanel()
         expandedFrame = nil
         stowedEdge = nil
         isArtworkCrop = false
@@ -272,9 +293,9 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
         videoHost.autoresizingMask = [.width, .height]
     }
 
-    private func makeRestorePanel() -> NSPanel {
-        let size = NSSize(width: 24, height: 56)
-        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
+    private func makeRestorePanel() -> RestorePanel {
+        let size = OnDemandEdgeHandle.size
+        let panel = RestorePanel(contentRect: NSRect(origin: .zero, size: size),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.identifier = NSUserInterfaceItemIdentifier("vi-on-demand-mini-player-restore")
         panel.isFloatingPanel = true
@@ -283,24 +304,65 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
         panel.hidesOnDeactivate = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        let button = NSButton(frame: NSRect(origin: .zero, size: size))
-        configure(button, action: #selector(restoreFromEdge))
-        button.wantsLayer = true
-        button.layer?.cornerRadius = 9
-        button.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.8).cgColor
-        panel.contentView = button
+        panel.hasShadow = true
+        NotificationCenter.default.addObserver(panel, selector: #selector(RestorePanel.handleOcclusionChanged),
+            name: NSWindow.didChangeOcclusionStateNotification, object: panel)
+        let hosting = RestoreHandleHosting(rootView: OnDemandEdgeHandleView(handle: edgeHandle) { [weak self] in
+            self?.restoreFromEdge()
+        })
+        hosting.onHover = { [weak self] in self?.edgeHandle.setHovered($0) }
+        panel.contentView = hosting
+        panel.onVisibility = { [weak self] visible in
+            guard let self else { return }
+            let id = (restorePanel.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+            edgeHandle.setVisible(visible, displayID: id)
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(edgeMotionSettingsChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         return panel
     }
 
+    @objc private func edgeMotionSettingsChanged() { edgeHandle.motionSettingsChanged() }
+
     private func showRestorePanel(_ edge: Edge, in area: NSRect, alignedWith original: NSRect) {
-        let size = restorePanel.frame.size
-        let x = edge == .left ? area.minX : area.maxX - size.width
+        let size = OnDemandEdgeHandle.size
+        let x = edge == .left ? area.minX + 3 : area.maxX - size.width - 3
         let y = min(max(original.midY - size.height / 2, area.minY), area.maxY - size.height)
+        edgeHandle.leftEdge = edge == .left
         restorePanel.setFrameOrigin(NSPoint(x: x, y: y))
-        if let button = restorePanel.contentView as? NSButton {
-            setImage(edge == .left ? "chevron.right" : "chevron.left", label: "Restore Mini Player", on: button)
-        }
         restorePanel.orderFrontRegardless()
+        restorePanel.updateHandleVisibility()
+    }
+
+    private func hideRestorePanel() {
+        restorePanel.orderOut(nil)
+        edgeHandle.setVisible(false)
+    }
+
+    private final class RestoreHandleHosting: NSHostingView<OnDemandEdgeHandleView> {
+        var onHover: ((Bool) -> Void)?
+        private var tracking: NSTrackingArea?
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let tracking { removeTrackingArea(tracking) }
+            let area = NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect],
+                                      owner: self, userInfo: nil)
+            addTrackingArea(area)
+            tracking = area
+        }
+
+        override func mouseEntered(with event: NSEvent) { onHover?(true) }
+        override func mouseExited(with event: NSEvent) { onHover?(false) }
+    }
+
+    private final class RestorePanel: NSPanel {
+        var onVisibility: ((Bool) -> Void)?
+        override var canBecomeKey: Bool { false }
+
+        @objc func handleOcclusionChanged() { updateHandleVisibility() }
+
+        func updateHandleVisibility() { onVisibility?(isVisible && occlusionState.contains(.visible)) }
     }
 
     private func animateOrigin(to origin: NSPoint) {

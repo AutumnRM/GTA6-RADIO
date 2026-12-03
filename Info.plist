@@ -19,9 +19,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.3.3</string>
+	<string>2.3.4</string>
 	<key>CFBundleVersion</key>
-	<string>15</string>
+	<string>16</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.music</string>
 	<key>LSMinimumSystemVersion</key>
@@ -33,6 +33,8 @@
 	</dict>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Self Radio can resume or pause playback and read the current song and album artwork in Music and Spotify.</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>The ON DEMAND side handle uses audio from Radio Dial to show bass and treble activity. It does not use screen images or microphone input.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Self Radio detects sound from other apps on your current output device. Audio samples are measured locally and immediately discarded, never recorded or sent anywhere. Microphone input is not used.</string>
 	<key>NSHighResolutionCapable</key>

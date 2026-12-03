@@ -41,13 +41,13 @@
   </tr>
 </table>
 
-## v2.3.3 更新内容
+## v2.3.4 更新内容
 
-- 展开悬浮窗、VI RADIO 左下角视频和贴边台标的不透明度可分别调节。
-- 公开安装包补齐全部 25 张 ON DEMAND 台标。
-- 视频播放中打开 VI RADIO 时优先显示选台界面，再接回视频。
+- ON DEMAND 侧边药丸按台标取色，并显示实际播放状态。
+- 授权系统音频捕获后，低频和高频独立驱动光晕。药丸隐藏时停止捕获。
+- 安装包保留全部 25 张电台台标，以及展开、贴边和 VI RADIO 视频的独立透明度调节。
 
-[查看完整发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.3)
+[查看完整发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.4)
 
 ## 在 Mac 上安装
 

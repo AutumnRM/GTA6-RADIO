@@ -37,6 +37,28 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
     private var userPaused = false
     private enum PlayerState: Int { case ended = 0, playing, paused, buffering, cued }
     private var playerState: PlayerState?
+    private var edgeStatus: OnDemandEdgeStatus = .stopped {
+        didSet { updateEdgePlayback() }
+    }
+    private var edgeSoundEnabled = false
+    private var localRadioAudible = false
+    private var edgeStation: (id: String, logo: URL?)?
+
+    func selectEdgeStation(_ id: String, logo: URL?) {
+        edgeStation = (id, logo)
+        miniPlayer?.edgeHandle.selectStation(id, logo: logo)
+        edgeStatus = .loading
+    }
+
+    func setLocalRadioAudible(_ value: Bool) {
+        guard localRadioAudible != value else { return }
+        localRadioAudible = value
+        updateEdgePlayback()
+    }
+
+    private func updateEdgePlayback() {
+        miniPlayer?.edgeHandle.setPlayback(edgeStatus, captureAllowed: edgeSoundEnabled && !localRadioAudible)
+    }
     private var canPauseFromMiniPlayer: Bool {
         !userPaused && (playerState == .playing || playerState == .buffering || startResult != nil || view == nil)
     }
@@ -68,6 +90,8 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
     func showMiniPlayer(on screen: NSScreen?) {
         let panel = miniPlayer ?? GTARadioMiniPlayer()
         miniPlayer = panel
+        if let edgeStation { panel.edgeHandle.selectStation(edgeStation.id, logo: edgeStation.logo) }
+        updateEdgePlayback()
         panel.onVideoVisibilityChange = { [weak self] in self?.view?.updateVisibility() }
         panel.onToggle = { [weak self] in
             guard let self else { return }
@@ -175,11 +199,14 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
                     guard let self else { return }
                     if !userPaused && self.view?.isPlaybackVisible == true { seconds += 1 }
                 }
+                self?.edgeStatus = .error
                 self?.finishStart(.failure(Failure("YouTube took too long to start.")))
             }
         }
         try Task.checkCancellation()
         acquireAudioFocus()
+        edgeSoundEnabled = true
+        updateEdgePlayback()
         web.callAsyncJavaScript("window.enableStationSound();", arguments: [:], in: nil, in: .page, completionHandler: nil)
     }
 
@@ -187,9 +214,12 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
 
     func send(_ command: Command, position: Double? = nil) {
         switch command {
-        case .pause: userPaused = true
+        case .pause:
+            userPaused = true
+            edgeStatus = .paused
         case .play:
             userPaused = false
+            if playerState != .playing { edgeStatus = playerState == .buffering ? .buffering : .loading }
             onResumeRequested?()
         case .seek: break
         }
@@ -202,7 +232,11 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
 
     func stop() {
         prefersExpandedMiniPlayer = false
-        miniPlayer?.dismiss()
+        let showsError = edgeStatus == .error && miniPlayer?.showEdgeErrorIfDocked() == true
+        if !showsError { miniPlayer?.dismiss() }
+        edgeSoundEnabled = false
+        if !showsError { edgeStatus = .stopped }
+        edgeStation = nil
         userPaused = false
         playerState = nil
         finishStart(.failure(CancellationError()))
@@ -262,15 +296,24 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
         case "playerState":
             let state = (body["state"] as? Int).flatMap(PlayerState.init(rawValue:))
             if playerState != state { playerState = state }
+            edgeStatus = switch state {
+            case .playing: userPaused ? .paused : .playing
+            case .buffering: userPaused ? .paused : .buffering
+            case .paused: .paused
+            case .ended: .stopped
+            case .cued, nil: userPaused ? .paused : .loading
+            }
             miniPlayer?.playing = canPauseFromMiniPlayer
         case "started":
             finishStart(.success(()))
         case "paused", "resumed":
             if body["temporary"] as? Bool != true {
                 userPaused = event == "paused"
+                edgeStatus = userPaused ? .paused : .playing
                 onPlaybackChanged?(event == "resumed")
             }
         case "error":
+            edgeStatus = .error
             let code = body["code"] as? Int
             let error = switch code {
             case 101, 150: "YouTube does not allow playback in this window."

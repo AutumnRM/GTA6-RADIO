@@ -41,13 +41,13 @@
   </tr>
 </table>
 
-## What’s new in v2.3.3
+## What’s new in v2.3.4
 
-- Adjust the expanded video, VI RADIO video, and docked logo opacity independently.
-- Restored all 25 ON DEMAND station logos in the downloadable app.
-- The VI RADIO shortcut shows the selector before moving the playing video back into it.
+- The ON DEMAND side handle uses each station’s artwork colors and shows its playback state.
+- With system audio permission, bass and treble independently light up the handle. Spectrum capture stops when the handle is hidden.
+- Includes all 25 station logos and independent opacity controls for expanded, docked and VI RADIO video.
 
-[Read the full release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.3)
+[Read the full release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.4)
 
 ## Install on Mac
 

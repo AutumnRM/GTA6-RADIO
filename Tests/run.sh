@@ -24,6 +24,8 @@ if [[ -n ${RADIO_DIAL_TEST_GTA_RESOURCES:-} ]]; then
 fi
 swiftc Sources/SystemAudioActivity.swift Tests/SystemAudioActivityTests.swift -o "$task_tmp/system-audio"
 "$task_tmp/system-audio"
+swiftc -O Sources/OnDemandEdgeSpectrum.swift Tests/OnDemandEdgeSpectrumTests.swift -o "$task_tmp/edge-spectrum"
+"$task_tmp/edge-spectrum"
 swiftc Sources/Catalog.swift Sources/USStationArtwork.swift Tests/SelfRadioArtworkTests.swift -o "$task_tmp/self-radio-artwork"
 "$task_tmp/self-radio-artwork"
 swiftc Sources/Catalog.swift Sources/USStationArtwork.swift Sources/CoverFlowArtwork.swift Tests/CoverFlowArtworkTests.swift -o "$task_tmp/cover-flow-artwork"

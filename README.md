@@ -41,13 +41,12 @@
   </tr>
 </table>
 
-## What’s new in v2.3.2
+## What’s new in v2.3.3
 
-- ON DEMAND shows song details, album artwork, and an Apple Music link when matched.
-- The floating video opens docked. VI RADIO and the floating player use the same video dimensions.
-- Switching between playing RADIO and ON DEMAND follows the highlighted station.
+- Restored all 25 ON DEMAND station logos in the downloadable app.
+- The VI RADIO shortcut shows the selector before moving the playing video back into it.
 
-[Read the full release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.2)
+[Read the full release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.3)
 
 ## Install on Mac
 

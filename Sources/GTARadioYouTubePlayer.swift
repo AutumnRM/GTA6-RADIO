@@ -72,7 +72,7 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
     }
 
     func attachToOverlay(_ host: NSView, web: GTARadioYouTubeWebView) {
-        guard view === web, let window = host.window, !window.ignoresMouseEvents, web.superview !== host else { return }
+        guard view === web, let window = host.window, window.isVisible, !window.ignoresMouseEvents, web.superview !== host else { return }
         web.move(to: host, resumeIfInterrupted: miniPlayerVisible && !userPaused)
         #if DEBUG
         NSLog("VI RADIO video attached at %.0f × %.0f pt", web.bounds.width, web.bounds.height)
@@ -390,6 +390,7 @@ struct GTARadioYouTubeView: View {
     private final class Host: NSView {
         var attach: ((NSView) -> Void)?
         private var handedOff = false
+        private var handoffScheduled = false
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -402,9 +403,16 @@ struct GTARadioYouTubeView: View {
         }
 
         private func attachIfSized() {
-            guard !handedOff, window != nil, bounds.width > 0, bounds.height > 0 else { return }
-            handedOff = true
-            attach?(self)
+            guard !handedOff, !handoffScheduled, window != nil, bounds.width > 0, bounds.height > 0 else { return }
+            handoffScheduled = true
+            // Let AppKit order the selector and commit its layout before moving WebKit between windows.
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                handoffScheduled = false
+                guard !handedOff, let window, window.isVisible, !window.ignoresMouseEvents else { return }
+                handedOff = true
+                attach?(self)
+            }
         }
     }
 }

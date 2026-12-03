@@ -76,6 +76,7 @@ private enum VIRadioGuideStep: Int {
     private var panel: NSPanel?
     private var cachedPanel: NSPanel?
     private(set) var presentationID = 0
+    private(set) var showsWithoutOpeningAnimation = false
     private var monitor: Any?
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
@@ -150,7 +151,13 @@ private enum VIRadioGuideStep: Int {
                 return MainActor.assumeIsolated {
                     let controller = Unmanaged<VIRadioController>.fromOpaque(context).takeUnretainedValue()
                     if GetEventKind(event) == UInt32(kEventHotKeyPressed) {
-                        if !controller.hotKeyDown { controller.hotKeyDown = true; controller.invoke() }
+                        if !controller.hotKeyDown {
+                            controller.hotKeyDown = true
+                            #if DEBUG
+                            NSLog("VI RADIO shortcut dispatch %.1f ms", max(0, GetCurrentEventTime() - GetEventTime(event)) * 1000)
+                            #endif
+                            controller.invoke()
+                        }
                     } else {
                         controller.hotKeyReleased()
                     }
@@ -236,10 +243,11 @@ private enum VIRadioGuideStep: Int {
         self.guideCompletion = guideCompletion
         guideStep = guideCompletion == nil ? nil : .browse
         awaitingGuideShortcut = guideCompletion != nil && waitForShortcut
+        let stationToReopen = onDemandPlayback.activeStationID
+        showsWithoutOpeningAnimation = immediate || stationToReopen != nil
         foregroundVisible = false
         stations = dial.carouselStations
         hudPosition = 0
-        let stationToReopen = onDemandPlayback.activeStationID
         let onDemandIndex = guideCompletion == nil
             ? onDemandStations.firstIndex { $0.id == stationToReopen } : nil
         navigation.open(radioIndex: stations.firstIndex { $0.id == dial.source?.id } ?? 0,
@@ -247,7 +255,7 @@ private enum VIRadioGuideStep: Int {
         holdSession = holding
         scrollNavigation = VIRadioScrollNavigation()
         presentationID += 1
-        let opensImmediately = immediate || onDemandIndex != nil
+        let opensImmediately = showsWithoutOpeningAnimation
         if opensImmediately { foregroundVisible = true }
         let window = cachedPanel ?? makePanel(for: dial, on: screen)
         cachedPanel = nil
@@ -339,7 +347,7 @@ private enum VIRadioGuideStep: Int {
             return nil
         }
         window.orderFrontRegardless()
-        window.makeKeyAndOrderFront(nil)
+        window.makeKey()
         #if DEBUG
         NSLog("VI RADIO window ordered")
         #endif
@@ -348,7 +356,10 @@ private enum VIRadioGuideStep: Int {
             guard let self, let window, self.panel === window, !self.isClosing else { return }
             self.foregroundVisible = true
             if onDemandIndex == nil, self.guideStep == nil { self.youtube.prepareWhenIdle() }
-            if opensImmediately { self.youtube.view?.updateVisibility() }
+            if opensImmediately {
+                self.youtube.view?.updateVisibility()
+                self.showsWithoutOpeningAnimation = false
+            }
             self.warmArtwork()
             self.warmOnDemandArtwork()
             self.startOptionVolumeTap()
@@ -744,7 +755,8 @@ private struct VIRadioView: View {
                             }
                         }
                         .clipped()
-                        .animation(categoryAnimation, value: controller.category)
+                        .animation(controller.showsWithoutOpeningAnimation ? nil : categoryAnimation,
+                                   value: controller.category)
                         .overlay(alignment: .top) {
                             categoryControls(sideWidth: sideWidth, sideSpacing: sideSpacing,
                                              carouselWidth: carouselWidth, rowHeight: rowHeight)
@@ -767,7 +779,8 @@ private struct VIRadioView: View {
                     .frame(maxWidth: .infinity)
                     .opacity(controller.foregroundVisible ? 1 : 0)
                     .scaleEffect(reduceMotion || controller.foregroundVisible ? 1 : 0.985, anchor: .top)
-                    .animation(.easeOut(duration: 0.22), value: controller.foregroundVisible)
+                    .animation(reduceMotion || controller.showsWithoutOpeningAnimation ? nil : .easeOut(duration: 0.22),
+                               value: controller.foregroundVisible)
                 }
             }
             .overlay(alignment: .bottomLeading) {

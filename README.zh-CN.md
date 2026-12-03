@@ -41,13 +41,12 @@
   </tr>
 </table>
 
-## v2.3.2 更新内容
+## v2.3.3 更新内容
 
-- ON DEMAND 显示歌名与歌手，匹配成功时显示专辑封面和 Apple Music 链接。
-- 视频悬浮窗默认贴边收纳，展开后的画面与 VI RADIO 使用相同尺寸。
-- 播放中切换 RADIO 和 ON DEMAND 时，跟随当前高亮的电台。
+- 公开安装包补齐全部 25 张 ON DEMAND 台标。
+- 视频播放中打开 VI RADIO 时优先显示选台界面，再接回视频。
 
-[查看完整发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.2)
+[查看完整发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.3)
 
 ## 在 Mac 上安装
 

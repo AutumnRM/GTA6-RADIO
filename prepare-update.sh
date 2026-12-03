@@ -8,6 +8,19 @@ if [[ -z "$notes" || ! -f "$notes" ]]; then
     print -u2 'Usage: ./prepare-update.sh path/to/release-notes.html (HTML fragment)'
     exit 1
 fi
+export RADIO_DIAL_GTA_LOGO_DIR="${RADIO_DIAL_GTA_LOGO_DIR:-$PWD/build/GTARadioLocalLogos}"
+python3 - "$RADIO_DIAL_GTA_LOGO_DIR" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+logos = Path(sys.argv[1])
+stations = json.loads(Path("Resources/GTARadio/stations.json").read_text())
+missing = [station["name"] for station in stations
+           if not station.get("logoFilename") or not (logos / station["logoFilename"]).is_file()]
+if missing:
+    raise SystemExit(f"Missing ON DEMAND station artwork in {logos}: {', '.join(missing)}")
+PYTHON
 ./build.sh --universal
 out="$PWD/build/update-$tag"
 mkdir -p "$out"

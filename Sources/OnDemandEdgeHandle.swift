@@ -7,8 +7,8 @@ enum OnDemandEdgeStatus: String {
 
     var symbol: String? {
         switch self {
-        case .playing: "play.fill"
-        case .paused: "pause.fill"
+        case .playing: "pause.fill"
+        case .paused: "play.fill"
         case .stopped: "stop.fill"
         case .error: "exclamationmark"
         case .loading, .buffering: nil
@@ -347,12 +347,23 @@ struct OnDemandEdgeHandleView: View {
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.79))
         } else {
-            ProgressView()
-                .controlSize(.mini)
-                .tint(.white.opacity(0.79))
-                .preferredColorScheme(.dark)
-                .scaleEffect(0.64)
+            VIRadioLoadingRing()
                 .frame(width: 10, height: 10)
+        }
+    }
+}
+
+struct VIRadioLoadingRing: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { context in
+            let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.8) / 0.8
+            Circle()
+                .trim(from: 0, to: 0.72)
+                .stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .padding(1)
+                .rotationEffect(.degrees(reduceMotion ? 0 : phase * 360))
         }
     }
 }

@@ -139,6 +139,11 @@ struct Test {
         navigation.enterOnDemand(activeIndex: nil, playableIndices: [0], stationCount: 5)
         precondition(navigation[.onDemand].index(count: 5) == 3)
 
+        navigation.open(radioIndex: 0, preserveOnDemandHighlight: true)
+        precondition(navigation.category == .radio)
+        navigation.enterOnDemand(activeIndex: nil, playableIndices: [1], stationCount: 5)
+        precondition(navigation[.onDemand].index(count: 5) == 3)
+
         navigation.open(radioIndex: 0)
         navigation.enterOnDemand(activeIndex: nil, playableIndices: [1], stationCount: 5)
         precondition(navigation[.onDemand].index(count: 5) == 1)

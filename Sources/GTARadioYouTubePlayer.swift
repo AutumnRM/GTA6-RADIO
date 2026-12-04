@@ -82,7 +82,7 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
     var overlayVideoSize: NSSize { miniPlayer?.expandedVideoSize ?? GTARadioMiniPlayer.preferredVideoSize }
     var miniPlayerVisible: Bool { miniPlayer?.isVisible == true }
 
-    static let defaultOverlayOpacity = 0.75
+    static let defaultOverlayOpacity = 0.001
     private var overlayOpacity = GTARadioYouTubePlayer.defaultOverlayOpacity
 
     func setOverlayOpacity(_ opacity: Double) {
@@ -242,7 +242,11 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
             isBuffering = false
         case .play:
             userPaused = false
-            if playerState != .playing { edgeStatus = playerState == .buffering ? .buffering : .loading }
+            edgeStatus = switch playerState {
+            case .playing: .playing
+            case .buffering: .buffering
+            default: .loading
+            }
             onResumeRequested?()
         case .seek: break
         }
@@ -346,6 +350,7 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
             if body["temporary"] as? Bool != true {
                 userPaused = event == "paused"
                 edgeStatus = userPaused ? .paused : .playing
+                miniPlayer?.playing = canPauseFromMiniPlayer
                 onPlaybackChanged?(event == "resumed")
             }
         case "connectionError", "error":

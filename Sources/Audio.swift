@@ -245,7 +245,7 @@ final class StreamAudio {
             if !engine.isRunning { try engine.start() }
         } catch { return }
         selectionNode.stop()
-        selectionGain = favorite ? 1 : 0.65
+        selectionGain = favorite ? 1 : 0.82
         selectionNode.volume = node.volume * selectionGain
         selectionNode.scheduleBuffer(selectionTone)
         selectionNode.play()

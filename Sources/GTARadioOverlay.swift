@@ -82,6 +82,8 @@ private enum VIRadioGuideStep: Int {
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
     private var configured: String?
+    var programListHovered = false
+    private var lastSelectorClose: TimeInterval?
     private var holdSession = false
     private var hotKeyDown = false
     private var heldKeyReleaseTimer: Timer?
@@ -128,9 +130,9 @@ private enum VIRadioGuideStep: Int {
             }
         }
         warmArtwork()
-        youtube.setOverlayOpacity(dial.prefs.viOverlayVideoOpacity ?? GTARadioYouTubePlayer.defaultOverlayOpacity)
+        youtube.setOverlayOpacity(GTARadioYouTubePlayer.defaultOverlayOpacity)
         youtube.setMiniPlayerOpacity(expanded: dial.prefs.viMiniPlayerOpacity ?? GTARadioMiniPlayer.defaultOpacity,
-                                     stowed: dial.prefs.viMiniPlayerStowedOpacity ?? GTARadioMiniPlayer.defaultStowedOpacity)
+                                     stowed: GTARadioMiniPlayer.defaultStowedOpacity)
         (panel?.contentView as? VIRadioBackdrop)?.update(
             strength: dial.prefs.viBackgroundStrength ?? VIRadioBackdrop.defaultStrength,
             darkness: dial.prefs.viBackgroundDarkness ?? VIRadioBackdrop.defaultDarkness)
@@ -187,6 +189,11 @@ private enum VIRadioGuideStep: Int {
         configured = nil
     }
     func restoreShortcut() { if let dial { configure(dial) } }
+
+    func keepOpenForProgramSchedule() {
+        holdSession = false
+        stopWaitingForHeldKeyRelease()
+    }
 
     private func hotKeyReleased() {
         guard holdSession else {
@@ -257,8 +264,11 @@ private enum VIRadioGuideStep: Int {
         hudPosition = 0
         let onDemandIndex = guideCompletion == nil
             ? onDemandStations.firstIndex { $0.id == stationToReopen } : nil
+        let preserveHighlight = guideCompletion == nil && (lastSelectorClose.map {
+            ProcessInfo.processInfo.systemUptime - $0 < 30
+        } ?? false)
         navigation.open(radioIndex: stations.firstIndex { $0.id == dial.source?.id } ?? 0,
-                        onDemandIndex: onDemandIndex)
+                        onDemandIndex: onDemandIndex, preserveOnDemandHighlight: preserveHighlight)
         holdSession = holding
         scrollNavigation = VIRadioScrollNavigation()
         presentationID += 1
@@ -308,7 +318,7 @@ private enum VIRadioGuideStep: Int {
                 return event
             }
             if event.type == .scrollWheel {
-                if self.youtube.contains(event) { return event }
+                if self.programListHovered || self.youtube.contains(event) { return event }
                 guard event.momentumPhase.isEmpty else { return nil }
                 if event.phase.contains(.began) { self.scrollNavigation = VIRadioScrollNavigation() }
                 if !event.phase.intersection([.ended, .cancelled]).isEmpty {
@@ -327,7 +337,7 @@ private enum VIRadioGuideStep: Int {
             }
             guard event.type == .keyDown else { return event }
             if event.modifierFlags.contains(.command) { return event }
-            if event.keyCode != 53, self.youtube.hasKeyboardFocus { return event }
+            if event.keyCode != 53, self.youtube.hasKeyboardFocus || event.window?.firstResponder is NSTextView { return event }
             let modifiers = VIShortcut.modifiers(from: event)
             let invocationModifiers = self.holdSession ? (self.dial?.prefs.viShortcut ?? VIShortcut()).modifiers : 0
             if event.keyCode == Self.hudPageKey, event.window?.firstResponder is NSTextView { return event }
@@ -480,6 +490,7 @@ private enum VIRadioGuideStep: Int {
                 onDemandStations[index].sources.contains { $0.type == .youtube }
             }
             navigation.enterOnDemand(activeIndex: active, playableIndices: playable, stationCount: onDemandStations.count)
+            warmOnDemandArtwork()
         } else {
             navigation.category = category
         }
@@ -685,6 +696,7 @@ private enum VIRadioGuideStep: Int {
         foregroundVisible = false
         youtube.cancelPreparation()
         if let window = panel {
+            if guideStep == nil { lastSelectorClose = ProcessInfo.processInfo.systemUptime }
             isClosing = true
             // Release mouse input immediately; keyboard events are swallowed only during the fade.
             window.ignoresMouseEvents = true
@@ -761,19 +773,6 @@ private struct VIRadioView: View {
     private var categoryAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.25) }
     private var stationAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.27) }
 
-    private struct Slot: Identifiable {
-        let id: Int
-        let offset: Int
-        let index: Int
-    }
-
-    private func slots(cursor: VIRadioCursor, count: Int) -> [Slot] {
-        (-4...4).compactMap { offset in
-            guard let index = cursor.index(count: count, offset: offset) else { return nil }
-            return Slot(id: cursor.position + offset, offset: offset, index: index)
-        }
-    }
-
     var body: some View {
         GeometryReader { geometry in
             let sideWidth: CGFloat = 180
@@ -783,6 +782,7 @@ private struct VIRadioView: View {
             let size = min(140, max(42, availableCardWidth / 5))
             let rowHeight = max(32, size * 0.35)
             let topHeight = max(size + 10, rowHeight * 3)
+            let topInset = max(38, geometry.size.height * 0.055)
             let carouselWidth = 5 * size + 4 * cardSpacing
 
             ZStack(alignment: .top) {
@@ -822,7 +822,7 @@ private struct VIRadioView: View {
                                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: controller.hintsVisible)
                         }
                     }
-                    .padding(.top, max(38, geometry.size.height * 0.055))
+                    .padding(.top, topInset)
                     .frame(maxWidth: .infinity)
                     .opacity(controller.foregroundVisible ? 1 : 0)
                     .scaleEffect(reduceMotion || controller.foregroundVisible ? 1 : 0.985, anchor: .top)
@@ -835,8 +835,8 @@ private struct VIRadioView: View {
                     GTARadioYouTubeView(player: youtube, size: youtube.overlayVideoSize)
                         .id(controller.presentationID)
                         .clipShape(.rect(cornerRadius: 26, style: .continuous))
-                        .opacity(dial.prefs.viOverlayVideoOpacity ?? GTARadioYouTubePlayer.defaultOverlayOpacity)
-                        .allowsHitTesting((dial.prefs.viOverlayVideoOpacity ?? GTARadioYouTubePlayer.defaultOverlayOpacity) > 0)
+                        .opacity(GTARadioYouTubePlayer.defaultOverlayOpacity)
+                        .allowsHitTesting(false)
                         .padding(.leading, geometry.size.width * 0.017)
                         .padding(.bottom, geometry.size.height * 0.027)
                 }
@@ -848,6 +848,17 @@ private struct VIRadioView: View {
                                   width: geometry.size.width * 0.225)
                         .padding(.trailing, geometry.size.width * 0.017)
                         .padding(.bottom, geometry.size.height * 0.027)
+                }
+            }
+            .overlay {
+                if controller.foregroundVisible, controller.guideStep == nil,
+                   let station = controller.selectedOnDemandStation {
+                    OnDemandProgramSidebar(station: station, player: youtube,
+                                           width: min(310, geometry.size.width * 0.45),
+                                           height: max(0, geometry.size.height - 2 * (topInset + topHeight)),
+                                           onOpen: controller.keepOpenForProgramSchedule,
+                                           onListHover: { controller.programListHovered = $0 })
+                        .id(station.id)
                 }
             }
             .foregroundStyle(.white).buttonStyle(VIPlainButtonStyle())
@@ -949,33 +960,28 @@ private struct VIRadioView: View {
     }
 
     private func carousel(_ category: VIRadioCategory, cursor: VIRadioCursor,
-                          count: Int, size: CGFloat, spacing: CGFloat) -> some View {
+                      count: Int, size: CGFloat, spacing: CGFloat) -> some View {
         let step = size + spacing
-        return ZStack {
-            ForEach(slots(cursor: cursor, count: count)) { slot in
-                let card = stationCard(in: category, at: slot.index)
-                let selected = slot.offset == 0
-                VILogo(id: card.id, title: card.title, image: card.image, usesLiveStyle: category == .radio)
-                    .frame(width: size, height: size)
-                    .overlay {
-                        Rectangle().stroke(.white.opacity(selected ? 1 : 0.12), lineWidth: selected ? 3 : 1)
+        return VIRadioStationStrip(position: CGFloat(cursor.position), count: count, step: step) { index, position in
+            let card = stationCard(in: category, at: index)
+            let selected = position == cursor.position
+            VILogo(id: card.id, title: card.title, image: card.image, usesLiveStyle: category == .radio)
+                .frame(width: size, height: size)
+                .overlay {
+                    Rectangle().stroke(.white.opacity(selected ? 1 : 0.12), lineWidth: selected ? 3 : 1)
+                }
+                .overlay {
+                    if selected, category == .radio, controller.guideStep == .confirm {
+                        Rectangle().strokeBorder(guideAccent, lineWidth: 4).allowsHitTesting(false)
                     }
-                    .overlay {
-                        if selected, category == .radio, controller.guideStep == .confirm {
-                            Rectangle().strokeBorder(guideAccent, lineWidth: 4).allowsHitTesting(false)
-                        }
-                    }
-                    .scaleEffect(selected ? 1.055 : 0.97)
-                    .offset(x: CGFloat(slot.id) * step)
-                    .transition(.identity)
-                    .onTapGesture { controller.click(slot.index, in: category) }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(card.title)
-                    .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-                    .accessibilityAction { controller.click(slot.index, in: category) }
-            }
+                }
+                .scaleEffect(selected ? 1.055 : 0.97)
+                .onTapGesture { controller.click(index, in: category) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(card.title)
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { controller.click(index, in: category) }
         }
-        .offset(x: -CGFloat(cursor.position) * step)
         .animation(stationAnimation, value: cursor.position)
     }
 
@@ -1245,6 +1251,32 @@ extension View {
     }
 }
 
+private struct VIRadioStationStrip<Card: View>: View, Animatable {
+    var position: CGFloat
+    let count: Int
+    let step: CGFloat
+    @ViewBuilder let card: (Int, Int) -> Card
+
+    var animatableData: CGFloat {
+        get { position }
+        set { position = newValue }
+    }
+
+    var body: some View {
+        let center = Int(position.rounded())
+        let cursor = VIRadioCursor(position: center)
+        ZStack {
+            ForEach((center - 4)...(center + 4), id: \.self) { slot in
+                if let index = cursor.index(count: count, offset: slot - center) {
+                    card(index, slot)
+                        .offset(x: (CGFloat(slot) - position) * step)
+                        .transition(.identity)
+                }
+            }
+        }
+    }
+}
+
 private struct VILogo: View {
     let id: String
     let title: String
@@ -1427,12 +1459,6 @@ struct VIRadioSettings: View {
                 percentageSlider("Expanded opacity",
                     value: Binding(get: { dial.prefs.viMiniPlayerOpacity ?? GTARadioMiniPlayer.defaultOpacity },
                                    set: { dial.prefs.viMiniPlayerOpacity = $0 }), step: 0.01)
-                percentageSlider("VI RADIO video opacity",
-                    value: Binding(get: { dial.prefs.viOverlayVideoOpacity ?? GTARadioYouTubePlayer.defaultOverlayOpacity },
-                                   set: { dial.prefs.viOverlayVideoOpacity = $0 }), step: 0.01)
-                percentageSlider("Docked opacity",
-                    value: Binding(get: { dial.prefs.viMiniPlayerStowedOpacity ?? GTARadioMiniPlayer.defaultStowedOpacity },
-                                   set: { dial.prefs.viMiniPlayerStowedOpacity = $0 }), step: 0.01)
             }
             RadioDialSettingsGroup("Station Navigation") {
                 RadioDialSettingsRow("Previous station") {
@@ -1556,10 +1582,7 @@ private struct VIRadioOnDemandDetails: View {
 
 private struct VIStationLoadingIndicator: View {
     var body: some View {
-        ProgressView()
-            .progressViewStyle(.circular)
-            .controlSize(.small)
-            .tint(.white)
+        VIRadioLoadingRing()
             .frame(width: 18, height: 18)
             .offset(x: 28)
             .accessibilityLabel("Loading station")

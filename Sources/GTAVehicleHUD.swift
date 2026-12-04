@@ -25,6 +25,12 @@ enum VehicleRadioStatus: String {
     }
 }
 
+enum VIRadioPanelColor {
+    static let header = Color(rgb: 0x4B4B60).opacity(0.90)
+    static let body = Color(rgb: 0x827F77).opacity(0.88)
+    static let subtitle = Color(rgb: 0xCCCCD2)
+}
+
 struct GTAVehicleHUD: View {
     @ObservedObject var dial: DialState
     @ObservedObject var onDemand: GTARadioPlaybackManager
@@ -135,7 +141,7 @@ struct GTAVehicleHUD: View {
                        @ViewBuilder rows: () -> some View) -> some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(subtitle).font(font(20)).foregroundStyle(Color(rgb: 0xCCCCD2))
+                Text(subtitle).font(font(20)).foregroundStyle(VIRadioPanelColor.subtitle)
                 Text(title).font(font(27).weight(.bold)).foregroundStyle(.white)
             }
             .lineLimit(1)
@@ -143,7 +149,7 @@ struct GTAVehicleHUD: View {
             .padding(.leading, 12 * scale)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 64 * scale)
-            .background(Color(rgb: 0x4B4B60).opacity(0.90))
+            .background(VIRadioPanelColor.header)
             .overlay(alignment: .trailing) {
                 Image(systemName: icon)
                     .font(.system(size: 45 * scale, weight: .medium))
@@ -154,7 +160,7 @@ struct GTAVehicleHUD: View {
             rows()
                 .padding(.horizontal, 12 * scale)
                 .frame(height: height * scale)
-                .background(Color(rgb: 0x827F77).opacity(0.88))
+                .background(VIRadioPanelColor.body)
         }
         .frame(width: width)
     }

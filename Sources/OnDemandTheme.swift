@@ -43,11 +43,7 @@ struct OnDemandTheme: View {
             .padding(.vertical, compact ? 8 : 23)
             .frame(maxWidth: 1320)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .trailing) {
-                OnDemandProgramSidebar(station: station, player: player,
-                                       width: min(310, geometry.size.width * 0.45))
-                    .id(station.id)
-            }
+
         }
         .foregroundStyle(.white)
         .background {

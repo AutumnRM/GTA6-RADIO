@@ -45,9 +45,9 @@ struct VIRadioNavigation {
         set { cursors[category] = newValue }
     }
 
-    mutating func open(radioIndex: Int, onDemandIndex: Int? = nil) {
+    mutating func open(radioIndex: Int, onDemandIndex: Int? = nil, preserveOnDemandHighlight: Bool = false) {
         category = .radio
-        visitedOnDemand = onDemandIndex != nil
+        visitedOnDemand = onDemandIndex != nil || (preserveOnDemandHighlight && visitedOnDemand)
         self[.radio] = VIRadioCursor(position: radioIndex)
         if let onDemandIndex {
             category = .onDemand

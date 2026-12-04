@@ -5,7 +5,7 @@ import SwiftUI
 final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
     private enum Edge { case left, right }
     private static let frameKey = "VIOnDemandMiniPlayerFrameV3"
-    static let defaultOpacity = 0.70
+    static let defaultOpacity = 1.0
     static let defaultStowedOpacity = 0.01
     // The artwork fills this part of the full video in the reference frame.
     private static let artworkWidthFraction: CGFloat = 223.0 / 710.0

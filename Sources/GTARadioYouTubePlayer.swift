@@ -15,8 +15,9 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
     @Published private(set) var currentTrack: GTARadioTrack?
     @Published private(set) var view: GTARadioYouTubeWebView?
     private(set) var timeline: Timeline?
+    private(set) var programStart: Int?
     let timelineChanged = PassthroughSubject<Void, Never>()
-    private var tracks: GTARadioTrackList?
+    @Published private(set) var tracks: GTARadioTrackList?
     private var trackLists: [String: GTARadioTrackList] = [:]
     private var preparedView: GTARadioYouTubeWebView?
     private var preparation: Task<Void, Never>?
@@ -25,6 +26,19 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
         .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
     private var startResult: CheckedContinuation<Void, Error>?
     private var timeout: Task<Void, Never>?
+    private var connectionCheck: Task<Void, Never>?
+    private var connectionFailed = false
+    private var playerReady = false
+    private static let connectionMessage = "Unable to connect to YouTube"
+    @Published private(set) var isBuffering = false
+
+    private static let connectionSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 5
+        config.timeoutIntervalForResource = 6
+        config.httpShouldSetCookies = false
+        return URLSession(configuration: config)
+    }()
     #if DEBUG
     private var startupBegan: TimeInterval?
     #endif
@@ -151,13 +165,11 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
     func start(_ source: GTARadioSource, acquireAudioFocus: @MainActor () -> Void) async throws {
         preparation?.cancel()
         preparation = nil
-        // Let the carousel and category transitions finish before attaching WebKit.
-        // Cancellation also prevents intermediate stations from starting a player.
+        try Task.checkCancellation()
+        checkConnection()
         #if DEBUG
         startupBegan = ProcessInfo.processInfo.systemUptime
         #endif
-        try await Task.sleep(for: .milliseconds(140))
-        try Task.checkCancellation()
         let components = URLComponents(url: source.url, resolvingAgainstBaseURL: false)
         guard components?.scheme == "https", components?.host == "www.youtube.com",
               components?.path == "/watch",
@@ -193,14 +205,24 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
             }
             web.loadHTMLString(html, baseURL: origin)
             timeout = Task { [weak self] in
-                var seconds = 0
-                while seconds < 40 {
+                let clock = ContinuousClock()
+                let connectionStarted = clock.now
+                var visiblePlaybackSeconds = 0
+                while true {
                     do { try await Task.sleep(for: .seconds(1)) } catch { return }
                     guard let self else { return }
-                    if !userPaused && self.view?.isPlaybackVisible == true { seconds += 1 }
+                    if !playerReady {
+                        let elapsed = connectionStarted.duration(to: clock.now)
+                        if elapsed >= .seconds(connectionFailed ? 12 : 40) { break }
+                        continue
+                    }
+                    guard !userPaused, view?.isPlaybackVisible == true else { continue }
+                    visiblePlaybackSeconds += 1
+                    if visiblePlaybackSeconds >= 40 { break }
                 }
-                self?.edgeStatus = .error
-                self?.finishStart(.failure(Failure("YouTube took too long to start.")))
+                guard let self else { return }
+                edgeStatus = .error
+                finishStart(.failure(Failure(playerReady ? "YouTube took too long to start." : Self.connectionMessage)))
             }
         }
         try Task.checkCancellation()
@@ -217,6 +239,7 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
         case .pause:
             userPaused = true
             edgeStatus = .paused
+            isBuffering = false
         case .play:
             userPaused = false
             if playerState != .playing { edgeStatus = playerState == .buffering ? .buffering : .loading }
@@ -239,9 +262,13 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
         edgeStation = nil
         userPaused = false
         playerState = nil
+        playerReady = false
+        connectionFailed = false
+        isBuffering = false
         finishStart(.failure(CancellationError()))
         tracks = nil
         timeline = nil
+        programStart = nil
         timelineChanged.send(())
         if currentTrack != nil { currentTrack = nil }
         guard let web = view else { return }
@@ -284,18 +311,27 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
            let duration = body["duration"] as? Double, duration.isFinite, duration > 0 {
             let position = min(time, duration)
             timeline = Timeline(position: position, duration: duration)
-            let track = tracks?.track(at: position)
-            if track != currentTrack { currentTrack = track }
+            let program = tracks?.program(at: position)
+            if programStart != program?.start {
+                programStart = program?.start
+                let track = program?.displayTrack
+                if track != currentTrack { currentTrack = track }
+            }
             timelineChanged.send(())
         }
         switch event {
         case "ready":
+            playerReady = true
+            connectionCheck?.cancel()
+            connectionCheck = nil
             web.updateVisibility()
         case "initialized":
             if userPaused { send(.pause) }
         case "playerState":
             let state = (body["state"] as? Int).flatMap(PlayerState.init(rawValue:))
             if playerState != state { playerState = state }
+            let buffering = state == .buffering && !userPaused
+            if isBuffering != buffering { isBuffering = buffering }
             edgeStatus = switch state {
             case .playing: userPaused ? .paused : .playing
             case .buffering: userPaused ? .paused : .buffering
@@ -312,12 +348,12 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
                 edgeStatus = userPaused ? .paused : .playing
                 onPlaybackChanged?(event == "resumed")
             }
-        case "error":
+        case "connectionError", "error":
             edgeStatus = .error
-            let code = body["code"] as? Int
-            let error = switch code {
-            case 101, 150: "YouTube does not allow playback in this window."
-            case 153: "YouTube could not verify this player."
+            let error = switch (event, body["code"] as? Int) {
+            case ("connectionError", _): Self.connectionMessage
+            case (_, 101), (_, 150): "YouTube does not allow playback in this window."
+            case (_, 153): "YouTube could not verify this player."
             default: "This YouTube video is unavailable."
             }
             if startResult != nil {
@@ -339,11 +375,35 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
         return nil
     }
 
+    private func checkConnection() {
+        connectionCheck?.cancel()
+        connectionFailed = false
+        connectionCheck = Task { [weak self] in
+            var request = URLRequest(url: URL(string: "https://www.youtube.com/iframe_api")!)
+            request.httpMethod = "HEAD"
+            do {
+                _ = try await Self.connectionSession.data(for: request)
+            } catch let error as URLError {
+                guard !Task.isCancelled else { return }
+                switch error.code {
+                case .notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost:
+                    self?.connectionFailed = true
+                default:
+                    break
+                }
+            } catch {
+                // WebKit still determines whether playback can start.
+            }
+        }
+    }
+
     private func finishStart(_ result: Result<Void, Error>) {
         let continuation = startResult
         startResult = nil
         timeout?.cancel()
         timeout = nil
+        connectionCheck?.cancel()
+        connectionCheck = nil
         continuation?.resume(with: result)
     }
 

@@ -86,6 +86,7 @@ private enum VIRadioGuideStep: Int {
     private var hotKeyDown = false
     private var heldKeyReleaseTimer: Timer?
     private var scrollNavigation = VIRadioScrollNavigation()
+    private var pendingOnDemandSelection: Task<Void, Never>?
     var visible: Bool { panel?.isVisible == true }
     var category: VIRadioCategory { navigation.category }
 
@@ -97,7 +98,8 @@ private enum VIRadioGuideStep: Int {
 
     var showsYouTubePlayer: Bool {
         guard foregroundVisible, guideStep == nil, let station = selectedOnDemandStation else { return false }
-        return onDemandPlayback.activeStationID == station.id
+        guard let activeID = onDemandPlayback.activeStationID else { return false }
+        return activeID == station.id || pendingOnDemandSelection != nil
     }
 
     func itemCount(in category: VIRadioCategory) -> Int {
@@ -457,6 +459,7 @@ private enum VIRadioGuideStep: Int {
     }
     func selectCategory(_ category: VIRadioCategory) {
         guard !isClosing, category != self.category else { return }
+        cancelPendingOnDemandSelection()
         let returnsFromOnDemand = self.category == .onDemand && category == .radio
             && guideStep == nil && onDemandPlayback.activeStationID != nil
         let highlightedRadio = returnsFromOnDemand
@@ -486,7 +489,7 @@ private enum VIRadioGuideStep: Int {
             startOnDemand(station)
         }
     }
-    func move(_ amount: Int) {
+    func move(_ amount: Int, deferOnDemand: Bool = true) {
         let category = category
         let count = itemCount(in: category)
         guard let previousIndex = navigation[category].index(count: count) else { return }
@@ -500,11 +503,11 @@ private enum VIRadioGuideStep: Int {
             return
         }
         if index != previousIndex {
-            if category == .onDemand { updateOnDemandSelection() }
+            if category == .onDemand, deferOnDemand { scheduleOnDemandSelection() }
             if category == .radio, dial?.prefs.viImmediatePlayback ?? true { play(stations[index]) }
-            dial?.audio.playSelectionTone()
             let favorite = category == .radio && dial?.prefs.favorites.contains(where: { $0.id == stations[index].id }) == true
-            StationHaptics.selection(favorite: favorite)
+            StationHaptics.selection(favorite: false)
+            dial?.audio.playSelectionTone(favorite: favorite)
         }
     }
     private func warmArtwork() {
@@ -535,7 +538,7 @@ private enum VIRadioGuideStep: Int {
         guard category == self.category,
               let distance = navigation[category].distance(to: index, count: itemCount(in: category)) else { return }
         let step = guideStep
-        move(distance)
+        move(distance, deferOnDemand: false)
         if category == .radio, step == .browse { return }
         confirmSelection()
     }
@@ -546,6 +549,7 @@ private enum VIRadioGuideStep: Int {
         case .radio:
             dismiss(commit: true)
         case .onDemand:
+            cancelPendingOnDemandSelection()
             guard let station = selectedOnDemandStation else { return }
             if onDemandPlayback.activeStationID == station.id, !onDemandPlayback.wantsToPlay {
                 onDemandSelected.send(())
@@ -554,6 +558,27 @@ private enum VIRadioGuideStep: Int {
                 startOnDemand(station)
             }
         }
+    }
+
+    private func scheduleOnDemandSelection() {
+        cancelPendingOnDemandSelection()
+        pendingOnDemandSelection = Task { [weak self] in
+            // Delay the playback request itself so intermediate stations never open connections.
+            do { try await Task.sleep(for: .milliseconds(140)) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            applyPendingOnDemandSelection()
+        }
+    }
+
+    private func cancelPendingOnDemandSelection() {
+        pendingOnDemandSelection?.cancel()
+        pendingOnDemandSelection = nil
+    }
+
+    private func applyPendingOnDemandSelection() {
+        guard pendingOnDemandSelection != nil else { return }
+        cancelPendingOnDemandSelection()
+        updateOnDemandSelection()
     }
 
     private func updateOnDemandSelection() {
@@ -595,8 +620,14 @@ private enum VIRadioGuideStep: Int {
         else { youtube.send(.play) }
     }
 
+    fileprivate func retryOnDemand(_ station: GTARadioStation) {
+        guard selectedOnDemandStation?.id == station.id, onDemandPlayback.failure?.stationID == station.id else { return }
+        startOnDemand(station)
+    }
+
     private func startOnDemand(_ station: GTARadioStation) {
         guard guideStep == nil else { return }
+        cancelPendingOnDemandSelection()
         if station.sources.contains(where: { $0.type == .youtube }) { onDemandSelected.send(()) }
         switch onDemandPlayback.state {
         case .starting(let id) where id == station.id, .playing(let id) where id == station.id:
@@ -610,6 +641,7 @@ private enum VIRadioGuideStep: Int {
             dial.togglePlayback()
         }
         guard onDemandPlayback.activeStationID == station.id else { return }
+        dial?.cancelLiveReconnectForOnDemand()
         youtube.selectEdgeStation(station.id, logo: onDemandArtworkURL(for: station))
         if !visible || category != .onDemand {
             youtube.showMiniPlayer(on: playbackScreen)
@@ -617,6 +649,7 @@ private enum VIRadioGuideStep: Int {
     }
 
     func turnOff() {
+        cancelPendingOnDemandSelection()
         if guideStep == nil {
             onDemandPlayback.stop()
             if let dial, dial.playback == .playing || dial.playback == .connecting { dial.togglePlayback() }
@@ -634,6 +667,9 @@ private enum VIRadioGuideStep: Int {
             if guideStep == .confirm { self.guideStep = .close }
             return
         }
+        // Releasing the shortcut can close the selector before the last step settles.
+        if !commit, animated, panel != nil { applyPendingOnDemandSelection() }
+        else { cancelPendingOnDemandSelection() }
         stopWaitingForHeldKeyRelease()
         optionVolumeTap.stop()
         let selected = navigation[.radio].index(count: stations.count).map { stations[$0] }
@@ -692,11 +728,12 @@ private enum VIRadioGuideStep: Int {
         else if dial.playback == .paused || dial.playback == .stopped { dial.togglePlayback() }
     }
     func stopOnDemand() {
+        cancelPendingOnDemandSelection()
         onDemandPlayback.stop()
     }
 
     func shutdown() {
-        onDemandPlayback.stop()
+        stopOnDemand()
         guideCompletion = nil
         dismiss(commit: false, animated: false)
         cachedPanel?.close()
@@ -722,6 +759,7 @@ private struct VIRadioView: View {
     @ObservedObject var onDemandPlayback: GTARadioPlaybackManager
     let youtube: GTARadioYouTubePlayer
     private var categoryAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.25) }
+    private var stationAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.27) }
 
     private struct Slot: Identifiable {
         let id: Int
@@ -887,8 +925,11 @@ private struct VIRadioView: View {
                 if category == .radio {
                     radioStationDetails(controller.stations[index])
                 } else {
-                    VIRadioOnDemandDetails(station: controller.onDemandStations[index],
-                        failure: onDemandPlayback.failure, youtube: youtube)
+                    let station = controller.onDemandStations[index]
+                    VIRadioOnDemandDetails(station: station, failure: onDemandPlayback.failure,
+                        starting: onDemandPlayback.state == .starting(stationID: station.id) && onDemandPlayback.wantsToPlay,
+                        active: onDemandPlayback.activeStationID == station.id,
+                        youtube: youtube, retry: { controller.retryOnDemand(station) })
                 }
             } else {
                 Text(emptyMessage(in: category))
@@ -909,7 +950,8 @@ private struct VIRadioView: View {
 
     private func carousel(_ category: VIRadioCategory, cursor: VIRadioCursor,
                           count: Int, size: CGFloat, spacing: CGFloat) -> some View {
-        ZStack {
+        let step = size + spacing
+        return ZStack {
             ForEach(slots(cursor: cursor, count: count)) { slot in
                 let card = stationCard(in: category, at: slot.index)
                 let selected = slot.offset == 0
@@ -924,7 +966,7 @@ private struct VIRadioView: View {
                         }
                     }
                     .scaleEffect(selected ? 1.055 : 0.97)
-                    .offset(x: CGFloat(slot.offset) * (size + spacing))
+                    .offset(x: CGFloat(slot.id) * step)
                     .transition(.identity)
                     .onTapGesture { controller.click(slot.index, in: category) }
                     .accessibilityElement(children: .ignore)
@@ -933,7 +975,8 @@ private struct VIRadioView: View {
                     .accessibilityAction { controller.click(slot.index, in: category) }
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.20), value: cursor.position)
+        .offset(x: -CGFloat(cursor.position) * step)
+        .animation(stationAnimation, value: cursor.position)
     }
 
     private func stationCard(in category: VIRadioCategory, at index: Int) ->
@@ -956,6 +999,7 @@ private struct VIRadioView: View {
                 Rectangle().fill(.white).frame(width: 12)
                     .overlay { Rectangle().stroke(.black, lineWidth: 0.9) }
                     .offset(x: (bar.size.width - 12) * CGFloat(index) / CGFloat(max(1, count - 1)))
+                    .animation(stationAnimation, value: index)
             }
             .frame(width: 220, height: 4)
             keycap(dial.prefs.viNextKey ?? .next)
@@ -984,11 +1028,7 @@ private struct VIRadioView: View {
                 }
                 .overlay(alignment: .trailing) {
                     if selected.id == dial.source?.id, dial.playback == .connecting {
-                        ProgressView().progressViewStyle(.circular).controlSize(.small)
-                            .tint(.white)
-                            .frame(width: 18, height: 18)
-                            .offset(x: 28)
-                            .accessibilityLabel("Loading station")
+                        VIStationLoadingIndicator()
                     }
                 }
             let detail = selected.isSelfRadio ? dial.selfRadio.displayDetail
@@ -1317,13 +1357,24 @@ struct VIRadioSettings: View {
     @ObservedObject var dial: DialState
     @ObservedObject private var controller = VIRadioController.shared
     @State private var keyError = ""
-    private func miniPlayerOpacitySlider(_ title: String, value: Binding<Double>) -> some View {
-        HStack {
-            Text(title).frame(width: 146, alignment: .leading)
-            Slider(value: value, in: 0...1, step: 0.01)
+    private func percentageSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double> = 0...1,
+                                  step: Double? = nil) -> some View {
+        RadioDialSettingsRow(title) {
+            HStack(spacing: 10) {
+                Group {
+                    if let step {
+                        Slider(value: value, in: range, step: step)
+                    } else {
+                        Slider(value: value, in: range)
+                    }
+                }
+                .frame(maxWidth: 190)
                 .accessibilityLabel(title)
-            Text(value.wrappedValue.formatted(.percent.precision(.fractionLength(0))))
-                .monospacedDigit().frame(width: 42, alignment: .trailing)
+                Text(value.wrappedValue.formatted(.percent.precision(.fractionLength(0))))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 38, alignment: .trailing)
+            }
         }
     }
 
@@ -1342,98 +1393,95 @@ struct VIRadioSettings: View {
         if previous { dial.prefs.viPreviousKey = key } else { dial.prefs.viNextKey = key }
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle("Enable global shortcut", isOn: Binding(get: { dial.prefs.viEnabled ?? true }, set: { dial.prefs.viEnabled = $0 }))
-            HStack {
-                Text("Shortcut")
-                VIShortcutRecorder(shortcut: Binding(get: { dial.prefs.viShortcut ?? VIShortcut() }, set: { key in
-                    if key.keyCode == UInt32(VIRadioController.hudPageKey) {
-                        keyError = "Choose an opening shortcut that does not use W."
-                    } else if key.sameKey(as: dial.prefs.viPreviousKey ?? .previous) || key.sameKey(as: dial.prefs.viNextKey ?? .next) || AppShortcutAction.allCases.contains(where: { key.sameKey(as: $0.binding(in: dial.prefs.shortcuts)) }) {
-                        keyError = "That key is already assigned to navigation."
-                    } else { keyError = ""; dial.prefs.viShortcut = key }
-                })).frame(width: 145, height: 28)
-                Button("Reset") { dial.prefs.viShortcut = nil; keyError = "" }
-                    .accessibilityLabel("Reset opening shortcut")
+        VStack(alignment: .leading, spacing: 20) {
+            RadioDialSettingsGroup("Behavior and Playback") {
+                RadioDialSettingsToggle("Enable global shortcut", isOn: Binding(get: { dial.prefs.viEnabled ?? true }, set: { dial.prefs.viEnabled = $0 }))
+                RadioDialSettingsRow("Shortcut") {
+                    HStack {
+                        VIShortcutRecorder(shortcut: Binding(get: { dial.prefs.viShortcut ?? VIShortcut() }, set: { key in
+                            if key.keyCode == UInt32(VIRadioController.hudPageKey) {
+                                keyError = "Choose an opening shortcut that does not use W."
+                            } else if key.sameKey(as: dial.prefs.viPreviousKey ?? .previous) || key.sameKey(as: dial.prefs.viNextKey ?? .next) || AppShortcutAction.allCases.contains(where: { key.sameKey(as: $0.binding(in: dial.prefs.shortcuts)) }) {
+                                keyError = "That key is already assigned to navigation."
+                            } else { keyError = ""; dial.prefs.viShortcut = key }
+                        })).frame(width: 145, height: 28)
+                        Button("Reset") { dial.prefs.viShortcut = nil; keyError = "" }
+                            .accessibilityLabel("Reset opening shortcut")
+                    }
+                }
+                RadioDialSettingsPicker("Open the selector", selection: Binding(get: { dial.prefs.viToggleMode ?? false }, set: { dial.prefs.viToggleMode = $0 })) {
+                    Text("While holding the shortcut").tag(false)
+                    Text("Toggle with the shortcut").tag(true)
+                }
+                RadioDialSettingsPicker("Station switching", selection: Binding(get: { dial.prefs.viImmediatePlayback ?? true }, set: { dial.prefs.viImmediatePlayback = $0 })) {
+                    Text("Play immediately").tag(true)
+                    Text("Wait for confirmation").tag(false)
+                }
+                RadioDialSettingsToggle("Shortcut hints", detail: "Show after 5 seconds of inactivity.",
+                       isOn: Binding(get: { dial.prefs.viShowIdleHints ?? false }, set: { dial.prefs.viShowIdleHints = $0 }))
+                RadioDialSettingsToggle("Show progress in Now Playing", detail: "Includes the current time and duration for On Demand.",
+                       isOn: Binding(get: { dial.prefs.viOnDemandShowsSystemProgress ?? false },
+                                     set: { dial.prefs.viOnDemandShowsSystemProgress = $0 }))
             }
-            Picker("Behavior", selection: Binding(get: { dial.prefs.viToggleMode ?? false }, set: { dial.prefs.viToggleMode = $0 })) {
-                Text("Hold shortcut to show selector").tag(false)
-                Text("Press once to open, again to close").tag(true)
+            RadioDialSettingsGroup("Video Mini Player") {
+                percentageSlider("Expanded opacity",
+                    value: Binding(get: { dial.prefs.viMiniPlayerOpacity ?? GTARadioMiniPlayer.defaultOpacity },
+                                   set: { dial.prefs.viMiniPlayerOpacity = $0 }), step: 0.01)
+                percentageSlider("VI RADIO video opacity",
+                    value: Binding(get: { dial.prefs.viOverlayVideoOpacity ?? GTARadioYouTubePlayer.defaultOverlayOpacity },
+                                   set: { dial.prefs.viOverlayVideoOpacity = $0 }), step: 0.01)
+                percentageSlider("Docked opacity",
+                    value: Binding(get: { dial.prefs.viMiniPlayerStowedOpacity ?? GTARadioMiniPlayer.defaultStowedOpacity },
+                                   set: { dial.prefs.viMiniPlayerStowedOpacity = $0 }), step: 0.01)
             }
-            Picker("Station switching", selection: Binding(get: { dial.prefs.viImmediatePlayback ?? true }, set: { dial.prefs.viImmediatePlayback = $0 })) {
-                Text("Play immediately when selected").tag(true)
-                Text("Play after Space, Return or click").tag(false)
+            RadioDialSettingsGroup("Station Navigation") {
+                RadioDialSettingsRow("Previous station") {
+                    HStack {
+                        VIShortcutRecorder(shortcut: Binding(get: { dial.prefs.viPreviousKey ?? .previous }, set: { saveNavigation($0, previous: true) }), navigation: true).frame(width: 145, height: 28)
+                        Button("Reset") { dial.prefs.viPreviousKey = nil; keyError = "" }
+                            .accessibilityLabel("Reset previous station key")
+                    }
+                }
+                RadioDialSettingsRow("Next station") {
+                    HStack {
+                        VIShortcutRecorder(shortcut: Binding(get: { dial.prefs.viNextKey ?? .next }, set: { saveNavigation($0, previous: false) }), navigation: true).frame(width: 145, height: 28)
+                        Button("Reset") { dial.prefs.viNextKey = nil; keyError = "" }
+                            .accessibilityLabel("Reset next station key")
+                    }
+                }
+                if !keyError.isEmpty { Text(keyError).font(.caption).foregroundStyle(.orange) }
             }
-            Toggle("Show shortcut hints after 5 seconds of inactivity",
-                   isOn: Binding(get: { dial.prefs.viShowIdleHints ?? false }, set: { dial.prefs.viShowIdleHints = $0 }))
-            Toggle("Show progress in Now Playing for On Demand",
-                   isOn: Binding(get: { dial.prefs.viOnDemandShowsSystemProgress ?? false },
-                                 set: { dial.prefs.viOnDemandShowsSystemProgress = $0 }))
-            Divider()
-            Text("Video Mini Player").font(.headline)
-            miniPlayerOpacitySlider("Expanded opacity",
-                value: Binding(get: { dial.prefs.viMiniPlayerOpacity ?? GTARadioMiniPlayer.defaultOpacity },
-                               set: { dial.prefs.viMiniPlayerOpacity = $0 }))
-            miniPlayerOpacitySlider("VI RADIO video opacity",
-                value: Binding(get: { dial.prefs.viOverlayVideoOpacity ?? GTARadioYouTubePlayer.defaultOverlayOpacity },
-                               set: { dial.prefs.viOverlayVideoOpacity = $0 }))
-            miniPlayerOpacitySlider("Docked opacity",
-                value: Binding(get: { dial.prefs.viMiniPlayerStowedOpacity ?? GTARadioMiniPlayer.defaultStowedOpacity },
-                               set: { dial.prefs.viMiniPlayerStowedOpacity = $0 }))
-            Divider()
-            HStack {
-                Text("Previous station").frame(width: 115, alignment: .leading)
-                VIShortcutRecorder(shortcut: Binding(get: { dial.prefs.viPreviousKey ?? .previous }, set: { saveNavigation($0, previous: true) }), navigation: true).frame(width: 145, height: 28)
-                Button("Reset") { dial.prefs.viPreviousKey = nil; keyError = "" }
-                    .accessibilityLabel("Reset previous station key")
+            RadioDialSettingsGroup("Background") {
+                percentageSlider("Blur strength",
+                    value: Binding(get: { dial.prefs.viBackgroundStrength ?? VIRadioBackdrop.defaultStrength },
+                                   set: { dial.prefs.viBackgroundStrength = $0 }))
+                percentageSlider("Darkness",
+                    value: Binding(get: { dial.prefs.viBackgroundDarkness ?? VIRadioBackdrop.defaultDarkness },
+                                   set: { dial.prefs.viBackgroundDarkness = $0 }), range: 0...0.8)
+                VIRadioBackdropPreview(strength: dial.prefs.viBackgroundStrength ?? VIRadioBackdrop.defaultStrength,
+                                       darkness: dial.prefs.viBackgroundDarkness ?? VIRadioBackdrop.defaultDarkness)
+                    .frame(height: 80).clipShape(RoundedRectangle(cornerRadius: 8))
+                    .accessibilityLabel("Live background preview")
+                Button("Reset background") {
+                    dial.prefs.viBackgroundStrength = nil
+                    dial.prefs.viBackgroundDarkness = nil
+                }
             }
-            HStack {
-                Text("Next station").frame(width: 115, alignment: .leading)
-                VIShortcutRecorder(shortcut: Binding(get: { dial.prefs.viNextKey ?? .next }, set: { saveNavigation($0, previous: false) }), navigation: true).frame(width: 145, height: 28)
-                Button("Reset") { dial.prefs.viNextKey = nil; keyError = "" }
-                    .accessibilityLabel("Reset next station key")
-            }
-            if !keyError.isEmpty { Text(keyError).font(.caption).foregroundStyle(.orange) }
-            Divider()
-            Text("Background").font(.headline)
-            HStack {
-                Text("Blur strength").frame(width: 115, alignment: .leading)
-                Slider(value: Binding(get: { dial.prefs.viBackgroundStrength ?? VIRadioBackdrop.defaultStrength },
-                                      set: { dial.prefs.viBackgroundStrength = $0 }), in: 0...1)
-                    .accessibilityLabel("Background blur strength")
-                Text((dial.prefs.viBackgroundStrength ?? VIRadioBackdrop.defaultStrength).formatted(.percent.precision(.fractionLength(0))))
-                    .monospacedDigit().frame(width: 42, alignment: .trailing)
-            }
-            HStack {
-                Text("Darkness").frame(width: 115, alignment: .leading)
-                Slider(value: Binding(get: { dial.prefs.viBackgroundDarkness ?? VIRadioBackdrop.defaultDarkness },
-                                      set: { dial.prefs.viBackgroundDarkness = $0 }), in: 0...0.8)
-                    .accessibilityLabel("Background darkness")
-                Text((dial.prefs.viBackgroundDarkness ?? VIRadioBackdrop.defaultDarkness).formatted(.percent.precision(.fractionLength(0))))
-                    .monospacedDigit().frame(width: 42, alignment: .trailing)
-            }
-            VIRadioBackdropPreview(strength: dial.prefs.viBackgroundStrength ?? VIRadioBackdrop.defaultStrength,
-                                   darkness: dial.prefs.viBackgroundDarkness ?? VIRadioBackdrop.defaultDarkness)
-                .frame(height: 80).clipShape(RoundedRectangle(cornerRadius: 8))
-                .accessibilityLabel("Live background preview")
-            Button("Reset background") {
-                dial.prefs.viBackgroundStrength = nil
-                dial.prefs.viBackgroundDarkness = nil
-            }
-            Divider()
-            Text("Click a shortcut to change it.\nUp / Down or vertical swipe: category · Left / Right or sideways swipe: stations\nSpace / Return: play · Escape: close · Turn Off: pause and close")
-                .font(.caption).foregroundStyle(.secondary)
-            if (dial.prefs.viPreviousKey ?? .previous).keyCode == 57 || (dial.prefs.viNextKey ?? .next).keyCode == 57 {
-                Text("Caps Lock retains its macOS keyboard behavior.").font(.caption).foregroundStyle(.secondary)
-            }
-            if controller.shortcutUnavailable {
-                Text("Shortcut unavailable. Choose another combination.").font(.caption).foregroundStyle(.orange)
-            }
-            if dial.prefs.viEnabled != false, let failure = controller.volumeTapFailure {
-                Text(failure.message).font(.caption).foregroundStyle(.secondary)
-            }
-            Button("Open VI radio") {
-                controller.show()
+            RadioDialSettingsGroup("Help") {
+                Text("Click a shortcut to change it.\nUp / Down or vertical swipe: category · Left / Right or sideways swipe: stations\nSpace / Return: play · Escape: close · Turn Off: pause and close")
+                    .font(.caption).foregroundStyle(.secondary)
+                if (dial.prefs.viPreviousKey ?? .previous).keyCode == 57 || (dial.prefs.viNextKey ?? .next).keyCode == 57 {
+                    Text("Caps Lock retains its macOS keyboard behavior.").font(.caption).foregroundStyle(.secondary)
+                }
+                if controller.shortcutUnavailable {
+                    Text("Shortcut unavailable. Choose another combination.").font(.caption).foregroundStyle(.orange)
+                }
+                if dial.prefs.viEnabled != false, let failure = controller.volumeTapFailure {
+                    Text(failure.message).font(.caption).foregroundStyle(.secondary)
+                }
+                Button("Open VI radio") {
+                    controller.show()
+                }
             }
         }
     }
@@ -1457,29 +1505,64 @@ private func trackDetails(title: String, artist: String) -> some View {
 private struct VIRadioOnDemandDetails: View {
     let station: GTARadioStation
     let failure: GTARadioPlaybackManager.Failure?
+    let starting: Bool
+    let active: Bool
     @ObservedObject var youtube: GTARadioYouTubePlayer
+    let retry: () -> Void
 
     var body: some View {
         VStack(spacing: 3) {
             Text(station.name)
                 .font(.custom("BarlowCondensed-SemiBold", size: 30).weight(.bold))
                 .viOutlined(width: 1.8)
-            if station.sources.contains(where: { $0.type == .youtube }), let track = youtube.currentTrack {
+                .overlay(alignment: .trailing) {
+                    if starting || (active && youtube.isBuffering) { VIStationLoadingIndicator() }
+                }
+            if let detail = stationFailure?.message {
+                Text(detail)
+                    .font(.custom("BarlowCondensed-SemiBold", size: 21))
+                    .viOutlined(foreground: .white.opacity(0.85))
+            } else if active, let track = youtube.currentTrack {
                 trackDetails(title: track.title, artist: track.artist)
-            } else if let detail = failure?.stationID == station.id ? failure?.message : station.description {
+            } else if let detail = station.description {
                 Text(detail)
                     .font(.custom("BarlowCondensed-SemiBold", size: 21))
                     .viOutlined(foreground: .white.opacity(0.85))
             }
-            if failure?.stationID == station.id, let url = station.sources.first(where: { $0.type == .youtube })?.url {
-                Link("Open on YouTube", destination: url)
-                    .font(.custom("BarlowCondensed-SemiBold", size: 18))
-                    .viOutlined()
+            if stationFailure != nil, let url = station.sources.first(where: { $0.type == .youtube })?.url {
+                HStack(spacing: 16) {
+                    Button(action: retry) {
+                        Text("Retry")
+                            .viOutlined()
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(VIPlainButtonStyle())
+                    Link(destination: url) { Text("Open on YouTube").viOutlined() }
+                }
+                .font(.custom("BarlowCondensed-SemiBold", size: 18))
             }
         }
         .lineLimit(2)
         .multilineTextAlignment(.center)
         .frame(maxWidth: 650)
+    }
+
+    private var stationFailure: GTARadioPlaybackManager.Failure? {
+        failure?.stationID == station.id ? failure : nil
+    }
+}
+
+private struct VIStationLoadingIndicator: View {
+    var body: some View {
+        ProgressView()
+            .progressViewStyle(.circular)
+            .controlSize(.small)
+            .tint(.white)
+            .frame(width: 18, height: 18)
+            .offset(x: 28)
+            .accessibilityLabel("Loading station")
     }
 }
 

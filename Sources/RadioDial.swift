@@ -1155,10 +1155,13 @@ private final class DialDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         if settingsWindow == nil {
             let screen = window?.screen ?? NSScreen.main
             let height = min(680, (screen?.visibleFrame.height ?? 760) - 50)
-            let settings = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: height),
-                                    styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            let settings = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 830, height: height),
+                                    styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                     backing: .buffered, defer: false)
             settings.title = "Radio Dial Settings"
+            settings.titleVisibility = .hidden
+            settings.titlebarAppearsTransparent = true
+            settings.titlebarSeparatorStyle = .none
             settings.identifier = NSUserInterfaceItemIdentifier("radio-dial-settings")
             settings.isReleasedWhenClosed = false
             settings.delegate = self
@@ -1166,7 +1169,7 @@ private final class DialDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                 dial: dial,
                 startTutorial: { [weak self] in self?.showGettingStarted() },
                 finishTutorial: { [weak self] in self?.endTutorial() }))
-            settings.contentMinSize = NSSize(width: 620, height: 400)
+            settings.contentMinSize = NSSize(width: 700, height: 400)
             settings.center()
             settingsWindow = settings
         }

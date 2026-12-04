@@ -25,7 +25,7 @@ struct Preferences: Codable {
     var podcastCountry = "US"
     // Optional for compatibility with settings saved by earlier releases.
     var gettingStartedCompleted: Bool?
-    var shareUsageStatistics: Bool?
+    var shareUsageStatistics: Bool? = true
     var defaultRadioCountry: String?
     var viEnabled: Bool?
     var selfRadioEnabled: Bool?
@@ -175,7 +175,7 @@ final class DialState: ObservableObject {
         usageStatistics = UsageStatistics(storage: storage)
         hadPreferencesAtLaunch = FileManager.default.fileExists(atPath: settingsURL.path)
         var saved = (try? Data(contentsOf: settingsURL)).flatMap { try? JSONDecoder().decode(Preferences.self, from: $0) } ?? Preferences()
-        if !hadPreferencesAtLaunch { saved.shareUsageStatistics = true }
+        if saved.shareUsageStatistics == nil { saved.shareUsageStatistics = true }
         saved.visualizer = Scope.currentMode(saved.visualizer)
         saved.theme = DialPalette.currentTheme(saved.theme)
         if saved.viPreviousKey?.keyCode == 50, saved.viPreviousKey?.label == "·" { saved.viPreviousKey?.label = "`" }
@@ -256,7 +256,7 @@ final class DialState: ObservableObject {
         if prefs.resumeOnLaunch, let source { play(source) }
     }
 
-    private func updateAudioPreferences(_ updated: Preferences) {
+    private func updatePreferencesWithDeferredSave(_ updated: Preferences) {
         deferringPreferenceSave = true
         prefs = updated
         deferringPreferenceSave = false
@@ -442,6 +442,7 @@ final class DialState: ObservableObject {
             return
         }
         reconnectTask?.cancel()
+        reconnectTask = nil
         pausedWhileConnecting = false
         if !retry {
             retryCount = 0
@@ -449,7 +450,11 @@ final class DialState: ObservableObject {
         }
         if !retry { links.clearTrack() }
         source = item
-        if !item.url.isFileURL { prefs.last = item }
+        if !item.url.isFileURL, prefs.last != item {
+            var updated = prefs
+            updated.last = item
+            updatePreferencesWithDeferredSave(updated)
+        }
         lyricTask?.cancel()
         recognitionTask?.cancel()
         finding = false
@@ -480,7 +485,11 @@ final class DialState: ObservableObject {
             playback = .connecting
             status = retry ? "Reconnecting to \(item.title)…" : "Connecting to \(item.title)…"
             if !retry && log {
-                if prefs.history.first?.source.id != item.id { prefs.history = Array(([Visit(source: item)] + prefs.history).prefix(500)) }
+                if prefs.history.first?.source.id != item.id {
+                    var updated = prefs
+                    updated.history = Array(([Visit(source: item)] + prefs.history).prefix(500))
+                    updatePreferencesWithDeferredSave(updated)
+                }
             }
         } catch {
             playbackFailed = true
@@ -531,6 +540,7 @@ final class DialState: ObservableObject {
             status = "Playing \(source?.title ?? "")"
         case .connecting:
             reconnectTask?.cancel()
+            reconnectTask = nil
             audio.halt()
             audioStart = nil
             healthySince = nil
@@ -550,6 +560,7 @@ final class DialState: ObservableObject {
         handingOffSelfRadio = false
         pausedWhileConnecting = false
         reconnectTask?.cancel()
+        reconnectTask = nil
         recognitionTask?.cancel()
         trackTask?.cancel()
         finding = false
@@ -579,8 +590,17 @@ final class DialState: ObservableObject {
         if let source { links.discord(client: prefs.discordID, title: source.title, detail: track) }
     }
 
+    func cancelLiveReconnectForOnDemand() {
+        guard reconnectTask != nil else { return }
+        stop()
+    }
+
     private func failed(_ message: String) {
-        guard let source, source.isRadio, retryCount < 3 else { stop(message: message, failed: true); return }
+        guard let source, source.isRadio, retryCount < 3,
+              VIRadioController.shared.onDemandPlayback.activeStationID == nil else {
+            stop(message: message, failed: true)
+            return
+        }
         audio.halt()
         audioStart = nil
         healthySince = nil
@@ -589,9 +609,11 @@ final class DialState: ObservableObject {
         let delay = retryCount * 2
         playback = .connecting
         status = "Stream interrupted. Reconnecting in \(delay)s…"
-        reconnectTask = Task {
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled else { return }
+        reconnectTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard !Task.isCancelled, let self, self.source?.id == source.id, playback == .connecting,
+                  VIRadioController.shared.onDemandPlayback.activeStationID == nil else { return }
+            reconnectTask = nil
             play(source, retry: true)
         }
     }
@@ -607,7 +629,7 @@ final class DialState: ObservableObject {
         guard prefs.volume != volume else { return }
         var updated = prefs
         updated.volume = volume
-        updateAudioPreferences(updated)
+        updatePreferencesWithDeferredSave(updated)
         applyVolume()
     }
     private var muted = false
@@ -618,7 +640,7 @@ final class DialState: ObservableObject {
         guard prefs.balance != value else { return }
         var updated = prefs
         updated.balance = value
-        updateAudioPreferences(updated)
+        updatePreferencesWithDeferredSave(updated)
         audio.setBalance(Float(value / 100))
     }
 
@@ -676,7 +698,7 @@ final class DialState: ObservableObject {
             updated.eq[index] = value
         }
         updated.preset = "Custom"
-        updateAudioPreferences(updated)
+        updatePreferencesWithDeferredSave(updated)
         audio.setEQ(updated.eq)
     }
 

@@ -41,13 +41,13 @@
   </tr>
 </table>
 
-## What’s new in v2.3.4
+## What’s new in v2.3.5
 
-- The ON DEMAND side handle uses each station’s artwork colors and shows its playback state.
-- With system audio permission, bass and treble independently light up the handle. Spectrum capture stops when the handle is hidden.
-- Includes all 25 station logos and independent opacity controls for expanded, docked and VI RADIO video.
+- Hover over the right edge of On Demand for a searchable program schedule. Select a track to jump to its timestamp.
+- VI Radio station cards glide together when you change stations.
+- Reduced background work during playback and rapid station changes.
 
-[Read the full release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.4)
+[Read the full release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.5)
 
 ## Install on Mac
 
@@ -85,7 +85,7 @@ Hold the shortcut to open; release to close. Customize keys and playback modes i
 
 ## Privacy
 
-Usage statistics sharing is enabled by default for new installations; existing preferences carry over. Manage it in **Settings → Privacy**. See [Privacy & usage statistics](docs/PRIVACY.md) for details about the data sent and how to disable sharing.
+Usage statistics sharing defaults to on when no preference has been saved. An explicit off setting carries over on upgrade. Manage it in **Settings → Privacy**. See [Privacy & usage statistics](docs/PRIVACY.md) for details about the data sent and how to disable sharing.
 
 ## Development & contributing
 

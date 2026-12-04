@@ -308,11 +308,27 @@ enum Catalog {
         return try songMatch(in: data, for: track)
     }
 
+    @MainActor private static var songMatches: [SongMatchKey: SongMatch] = [:]
+
+    private struct SongMatchKey: Hashable {
+        let title: String
+        let artist: String
+    }
+
+    @MainActor
     static func songMatch(title: String, artist: String) async throws -> SongMatch? {
+        let key = SongMatchKey(title: title, artist: artist)
+        if let cached = songMatches[key] { return cached }
         let query = SongQuery(title: title, artist: artist)
         let data = try await request(url("https://itunes.apple.com/search",
                                          ["term": "\(artist) \(title)", "entity": "song", "limit": "25"]))
-        return try songMatch(in: data, query: query)
+        try Task.checkCancellation()
+        guard let match = try songMatch(in: data, query: query) else { return nil }
+        if songMatches.count >= 256, let evicted = songMatches.keys.first {
+            songMatches.removeValue(forKey: evicted)
+        }
+        songMatches[key] = match
+        return match
     }
 
     static func songMatch(in data: Data, for track: String) throws -> SongMatch? {

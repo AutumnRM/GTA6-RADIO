@@ -41,13 +41,13 @@
   </tr>
 </table>
 
-## v2.3.4 更新内容
+## v2.3.5 更新内容
 
-- ON DEMAND 侧边药丸按台标取色，并显示实际播放状态。
-- 授权系统音频捕获后，低频和高频独立驱动光晕。药丸隐藏时停止捕获。
-- 安装包保留全部 25 张电台台标，以及展开、贴边和 VI RADIO 视频的独立透明度调节。
+- 鼠标移到 On Demand 播放器右缘可打开节目表，按歌名或艺人搜索，点击即可跳到曲目起点。
+- VI Radio 切台时，顶部卡片整排同步平移。
+- 减少播放和连续切台时的重复操作。
 
-[查看完整发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.4)
+[查看完整发布说明](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.5)
 
 ## 在 Mac 上安装
 
@@ -85,7 +85,7 @@ xattr -dr com.apple.quarantine "$HOME/Applications/Radio Dial.app"
 
 ## 隐私
 
-新安装默认启用使用统计分享，升级沿用原有偏好。可在「设置 → 隐私」关闭。详情见 [隐私与使用统计](docs/PRIVACY.md#中文)。
+未保存过偏好时默认启用使用统计分享。升级会保留你已明确关闭的设置。可在「设置 → 隐私」关闭。详情见 [隐私与使用统计](docs/PRIVACY.md#中文)。
 
 ## 开发与贡献
 

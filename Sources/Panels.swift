@@ -636,6 +636,19 @@ struct RadioDialSettings: View {
         case shortcuts = "Shortcuts"
         case viRadio = "VI Radio"
 
+        var tint: Color {
+            switch self {
+            case .general: .gray
+            case .player: .pink
+            case .selfRadio: .purple
+            case .network: .blue
+            case .integrations: .indigo
+            case .privacy: .teal
+            case .shortcuts: .orange
+            case .viRadio: .purple
+            }
+        }
+
         var symbol: String {
             switch self {
             case .general: "gearshape"
@@ -655,24 +668,37 @@ struct RadioDialSettings: View {
         HStack(spacing: 0) {
             List(selection: $category) {
                 ForEach(Category.allCases, id: \.self) { item in
-                    Label(item.rawValue, systemImage: item.symbol)
-                        .padding(.vertical, 3)
-                        .tag(item)
+                    Label {
+                        Text(item.rawValue)
+                    } icon: {
+                        categoryIcon(item, size: 22)
+                    }
+                    .padding(.vertical, 3)
+                    .tag(item)
                 }
             }
             .listStyle(.sidebar)
             .accessibilityLabel("Settings categories")
-            .frame(width: 176)
+            .frame(width: 202)
+            .background {
+                Rectangle().fill(.regularMaterial)
+                    .ignoresSafeArea(.container, edges: .top)
+            }
             Divider()
-            VStack(alignment: .leading, spacing: 0) {
-                Text(selected.rawValue)
-                    .font(.title2.bold())
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 18)
-                Divider()
+                .ignoresSafeArea(.container, edges: .top)
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    categoryIcon(selected, size: 26)
+                    Text(selected.rawValue)
+                        .font(.title2.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 20) {
                         switch selected {
                         case .general: general
                         case .player: player
@@ -680,16 +706,23 @@ struct RadioDialSettings: View {
                         case .network: network
                         case .integrations: integrations
                         case .privacy: privacy
-                        case .shortcuts: ShortcutSettings(dial: dial)
+                        case .shortcuts:
+                            settingsGroup("Application Shortcuts") { ShortcutSettings(dial: dial) }
                         case .viRadio: VIRadioSettings(dial: dial)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(24)
+                    .frame(maxWidth: 720, alignment: .leading)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 20)
+                    .frame(maxWidth: .infinity)
                 }
                 .id(selected)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background {
+                Color(nsColor: .underPageBackgroundColor)
+                    .ignoresSafeArea(.container, edges: .top)
+            }
         }
         .sheet(item: $detail) { pane in
             PanelBody(dial: dial, pane: pane)
@@ -700,6 +733,18 @@ struct RadioDialSettings: View {
         .onChange(of: dial.gettingStartedStep, initial: true) { _, step in
             if step == .selfRadio { category = .selfRadio }
         }
+    }
+
+    private func categoryIcon(_ item: Category, size: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: size * 0.27)
+            .fill(item.tint.gradient)
+            .overlay {
+                Image(systemName: item.symbol)
+                    .font(.system(size: size * 0.53, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 
     private var settingsCountries: [Catalog.Country] {
@@ -716,22 +761,15 @@ struct RadioDialSettings: View {
         return countries
     }
 
-    private func settingsGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-            GroupBox {
-                VStack(alignment: .leading, spacing: 12, content: content)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(6)
-            }
-        }
+    private func settingsGroup<Content: View>(_ title: String, @ViewBuilder content: @escaping () -> Content) -> some View {
+        RadioDialSettingsGroup(title, content: content)
     }
 
     private var general: some View {
         Group {
             settingsGroup("Startup") {
-                Toggle("Resume last source on launch", isOn: $dial.prefs.resumeOnLaunch)
-                Toggle("Open at login", isOn: $launching)
+                RadioDialSettingsToggle("Resume last source on launch", isOn: $dial.prefs.resumeOnLaunch)
+                RadioDialSettingsToggle("Open at login", isOn: $launching)
                     .onChange(of: launching) { _, enabled in
                         do {
                             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -742,14 +780,17 @@ struct RadioDialSettings: View {
                 }
             }
             settingsGroup("App") {
-                Toggle("Show player in the menu bar", isOn: $dial.prefs.keepInMenuBar)
-                Toggle("Automatically download and install updates", isOn: $automaticUpdates)
+                RadioDialSettingsToggle("Show player in the menu bar", isOn: $dial.prefs.keepInMenuBar)
+                RadioDialSettingsToggle("Automatically download and install updates", isOn: $automaticUpdates)
                     .onAppear { automaticUpdates = UpdateController.shared.automaticallyInstallsUpdates }
                     .onChange(of: automaticUpdates) { _, enabled in
                         UpdateController.shared.automaticallyInstallsUpdates = enabled
                     }
-                Button("Getting Started…", action: startTutorial)
-                    .disabled(dial.gettingStartedStep != nil)
+                RadioDialSettingsRow("Getting Started") {
+                    Button("Open…", action: startTutorial)
+                        .accessibilityLabel("Open Getting Started")
+                        .disabled(dial.gettingStartedStep != nil)
+                }
             }
         }
     }
@@ -760,7 +801,7 @@ struct RadioDialSettings: View {
                 GettingStartedHint(step: .selfRadio, text: "Choose a music app for Self Radio. Automatic switching is optional.",
                                    advance: finishTutorial)
             }
-            Picker("Default music app", selection: Binding(
+            RadioDialSettingsPicker("Default music app", selection: Binding(
                 get: { dial.prefs.selfRadioMusicApp ?? .music },
                 set: { dial.prefs.selfRadioMusicApp = $0 })) {
                 ForEach(SelfRadioMusicApp.allCases, id: \.self) { app in
@@ -768,14 +809,14 @@ struct RadioDialSettings: View {
                 }
             }
             .gettingStartedHighlight(dial.gettingStartedStep == .selfRadio)
-            Toggle("Automatically switch to Self Radio", isOn: Binding(
+            RadioDialSettingsToggle("Automatically switch to Self Radio",
+                                    detail: "Uses System Audio Recording permission.", isOn: Binding(
                 get: { dial.prefs.selfRadioEnabled ?? false },
                 set: { dial.prefs.selfRadioEnabled = $0; dial.configureSelfRadio() }))
-            Toggle("Read song information from Music and Spotify", isOn: Binding(
+            RadioDialSettingsToggle("Read song information",
+                                    detail: "Reads playing and paused tracks from Music and Spotify using Automation access.", isOn: Binding(
                 get: { dial.prefs.selfRadioMetadata ?? false },
                 set: { dial.prefs.selfRadioMetadata = $0; dial.configureSelfRadio() }))
-            Text("Song information includes paused tracks and uses Automation access. Automatic switching uses System Audio Recording permission.")
-                .font(.caption).foregroundStyle(.secondary)
             Text(dial.selfRadio.active ? dial.selfRadio.displayStatus : dial.selfRadio.status).font(.caption).foregroundStyle(.secondary)
             if !dial.selfRadio.metadataStatus.isEmpty {
                 Text(dial.selfRadio.metadataStatus).font(.caption).foregroundStyle(.secondary)
@@ -795,28 +836,22 @@ struct RadioDialSettings: View {
                 usageStatistics
             }
             settingsGroup("Music Recognition") {
-                Toggle("Identify music automatically", isOn: $dial.prefs.automaticRecognition)
-                Text("When track details or artwork are missing, identification sends a short sample of the playing stream to the recognition service.")
-                    .font(.caption).foregroundStyle(.secondary)
+                RadioDialSettingsToggle("Identify music automatically",
+                                        detail: "Sends a short audio sample to identify tracks when details or artwork are missing.",
+                                        isOn: $dial.prefs.automaticRecognition)
             }
         }
     }
 
     private var usageStatistics: some View {
         let chinese = Locale.preferredLanguages.first?.hasPrefix("zh") == true
-        return VStack(alignment: .leading, spacing: 4) {
-            Toggle(isOn: Binding(
-                get: { dial.prefs.shareUsageStatistics == true },
-                set: { dial.prefs.shareUsageStatistics = $0 }
-            )) {
-                Text(verbatim: chinese ? "分享使用统计" : "Share Usage Statistics")
-            }
-            .toggleStyle(.switch)
-            Text(verbatim: chinese
-                 ? "开启后，Radio DIAL 会使用随机安装标识和 App 版本，统计启动、在线状态和首次成功播放。"
-                 : "When enabled, Radio DIAL shares a random installation ID and app version to count launches, online activity and first successful playback.")
-                .font(.caption).foregroundStyle(.secondary)
-        }
+        return RadioDialSettingsToggle(
+            chinese ? "分享使用统计" : "Share Usage Statistics",
+            detail: chinese
+                ? "使用随机安装标识和 App 版本统计启动、在线状态和首次成功播放。"
+                : "Shares a random installation ID and app version to count launches, online activity and first successful playback.",
+            isOn: Binding(get: { dial.prefs.shareUsageStatistics == true },
+                          set: { dial.prefs.shareUsageStatistics = $0 }))
     }
 
     private var player: some View {
@@ -825,16 +860,21 @@ struct RadioDialSettings: View {
                 ThemePicker(dial: dial) { VIRadioController.shared.show() }
             }
             settingsGroup("Audio") {
-                HStack {
-                    Text("Balance")
-                    Slider(value: Binding(get: { dial.prefs.balance }, set: { dial.setBalance($0) }), in: -100...100)
-                        .accessibilityLabel("Balance")
-                    Button("Center") { dial.setBalance(0) }
+                RadioDialSettingsRow("Balance") {
+                    HStack {
+                        Slider(value: Binding(get: { dial.prefs.balance }, set: { dial.setBalance($0) }), in: -100...100)
+                            .accessibilityLabel("Balance")
+                            .frame(maxWidth: 160)
+                        Button("Center") { dial.setBalance(0) }
+                    }
                 }
-                Button("Equalizer Presets…") { detail = .presets }
+                RadioDialSettingsRow("Equalizer Presets") {
+                    Button("Open…") { detail = .presets }
+                        .accessibilityLabel("Open Equalizer Presets")
+                }
             }
             settingsGroup("Radio and Podcasts") {
-                Picker("Default station country", selection: Binding(
+                RadioDialSettingsPicker("Default station country", selection: Binding(
                     get: { dial.prefs.defaultRadioCountry ?? "" },
                     set: { dial.prefs.defaultRadioCountry = $0.isEmpty ? nil : $0 }
                 )) {
@@ -843,12 +883,10 @@ struct RadioDialSettings: View {
                         Text(country.name).tag(country.id)
                     }
                 }
-                HStack {
-                    Text("Podcast store")
+                RadioDialSettingsRow("Podcast store", detail: "Two-letter country code") {
                     TextField("US", text: $dial.prefs.podcastCountry)
                         .accessibilityLabel("Podcast store country code")
                         .frame(width: 64)
-                    Text("Two-letter country code").foregroundStyle(.secondary).font(.caption)
                 }
             }
         }
@@ -857,18 +895,22 @@ struct RadioDialSettings: View {
     private var network: some View {
         Group {
             settingsGroup("Stream Connection") {
-                Picker("Stream buffer", selection: $dial.prefs.profile) {
+                RadioDialSettingsPicker("Stream buffer", selection: $dial.prefs.profile) {
                     ForEach(["Low latency", "Balanced", "Stable"], id: \.self) { Text($0) }
                 }
-                LabeledContent("HTTP proxy") {
+                RadioDialSettingsRow("HTTP proxy") {
                     TextField("http://127.0.0.1:8080", text: $dial.prefs.proxy)
                         .accessibilityLabel("HTTP proxy")
+                        .frame(maxWidth: 220)
                 }
                 Text("Applies to new stream connections. Directory and podcast search use macOS network settings.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             settingsGroup("Diagnostics") {
-                Button("Stream Monitor…") { detail = .stream }
+                RadioDialSettingsRow("Stream Monitor") {
+                    Button("Open…") { detail = .stream }
+                        .accessibilityLabel("Open Stream Monitor")
+                }
             }
         }
     }
@@ -876,9 +918,11 @@ struct RadioDialSettings: View {
     private var integrations: some View {
         Group {
             settingsGroup("Last.fm") {
-                HStack {
-                    TextField("API key", text: $dial.prefs.lastFMKey)
-                    SecureField("Shared secret", text: $secret)
+                RadioDialSettingsRow("API key") {
+                    TextField("API key", text: $dial.prefs.lastFMKey).frame(maxWidth: 220)
+                }
+                RadioDialSettingsRow("Shared secret") {
+                    SecureField("Shared secret", text: $secret).frame(maxWidth: 220)
                 }
                 HStack {
                     Button("Authorize Last.fm") {
@@ -901,7 +945,7 @@ struct RadioDialSettings: View {
                     }
                 }
                 if !dial.prefs.lastFMUser.isEmpty {
-                    Toggle("Scrobble as \(dial.prefs.lastFMUser)", isOn: $dial.prefs.lastFMEnabled)
+                    RadioDialSettingsToggle("Scrobble as \(dial.prefs.lastFMUser)", isOn: $dial.prefs.lastFMEnabled)
                     Button("Disconnect Last.fm") {
                         dial.links.disconnect()
                         dial.prefs.lastFMEnabled = false
@@ -913,13 +957,121 @@ struct RadioDialSettings: View {
                 }
             }
             settingsGroup("Discord") {
-                TextField("Application ID", text: $dial.prefs.discordID)
+                RadioDialSettingsRow("Application ID") {
+                    TextField("Application ID", text: $dial.prefs.discordID).frame(maxWidth: 220)
+                }
                 Text("Rich Presence requires the Discord desktop app and your application ID.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
     }
 
+}
+
+struct RadioDialSettingsGroup<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+
+    init(_ title: String, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        self.content = content
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) {
+                if #available(macOS 15, *) {
+                    Group(subviews: content()) { rows in
+                        ForEach(rows) { row in
+                            if row.id != rows.first?.id { Divider().padding(.horizontal, 14) }
+                            row
+                                .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                        }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 12, content: content)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                }
+            }
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(Color(nsColor: .separatorColor).opacity(0.45))
+                        .allowsHitTesting(false)
+                }
+        }
+    }
+}
+
+struct RadioDialSettingsRow<Control: View>: View {
+    let title: String
+    let detail: String?
+    @ViewBuilder let control: () -> Control
+
+    init(_ title: String, detail: String? = nil, @ViewBuilder control: @escaping () -> Control) {
+        self.title = title
+        self.detail = detail
+        self.control = control
+    }
+
+    var body: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                if let detail {
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            control()
+        }
+    }
+}
+
+struct RadioDialSettingsToggle: View {
+    let title: String
+    let detail: String?
+    @Binding var isOn: Bool
+
+    init(_ title: String, detail: String? = nil, isOn: Binding<Bool>) {
+        self.title = title
+        self.detail = detail
+        self._isOn = isOn
+    }
+
+    var body: some View {
+        RadioDialSettingsRow(title, detail: detail) {
+            Toggle(title, isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+        }
+    }
+}
+
+struct RadioDialSettingsPicker<Selection: Hashable, Options: View>: View {
+    let title: String
+    @Binding var selection: Selection
+    @ViewBuilder let options: () -> Options
+
+    init(_ title: String, selection: Binding<Selection>, @ViewBuilder options: @escaping () -> Options) {
+        self.title = title
+        self._selection = selection
+        self.options = options
+    }
+
+    var body: some View {
+        RadioDialSettingsRow(title) {
+            Picker(title, selection: $selection, content: options)
+                .labelsHidden()
+                .fixedSize(horizontal: true, vertical: false)
+        }
+    }
 }
 
 private struct SettingsInitialFocus: NSViewRepresentable {

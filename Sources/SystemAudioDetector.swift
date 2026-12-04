@@ -176,7 +176,7 @@ final class SystemAudioDetector: @unchecked Sendable {
                         }
                         let previous = self.gate.active
                         let active = self.gate.consume(rms: level, at: self.lastBuffer)
-                        if active != previous { self.notify(.activity(active)) }
+                        if active != previous { self.activityChanged(active) }
                     }
                 }
             }, "Couldn’t read system audio. Check the system audio permission and retry.")
@@ -199,10 +199,32 @@ final class SystemAudioDetector: @unchecked Sendable {
         if AudioObjectGetPropertyData(output, &volumeAddress, 0, nil, &size, &volume) == noErr, volume <= 0 { isMuted = true }
         if isMuted != outputMuted { outputMuted = isMuted; notify(.muted(isMuted)) }
         if ProcessInfo.processInfo.systemUptime - lastBuffer > 3 {
-            gate.reset(); notify(.activity(false))
+            let wasActive = gate.active
+            gate.reset()
+            if wasActive { activityChanged(false) }
+            if receivedBuffers {
+                receivedBuffers = false
+                notify(.audioAccessVerified(false))
+            }
             notify(.status("No system audio buffers received. Check System Audio Recording permission, then retry."))
         }
+        if includedProcesses == nil, gate.active { refreshApplicationMonitors() }
+    }
+
+    private func activityChanged(_ active: Bool) {
+        notify(.activity(active))
         guard includedProcesses == nil else { return }
+        if active {
+            refreshApplicationMonitors()
+        } else {
+            for monitor in applicationMonitors.values { monitor.detector.setEnabled(false) }
+            applicationMonitors.removeAll()
+            audibleApplications.removeAll()
+            publishApplications()
+        }
+    }
+
+    private func refreshApplicationMonitors() {
         var running: [String: [AudioObjectID]] = [:]
         for object in objects(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList) {
             guard uint(object, kAudioProcessPropertyPID) != UInt32(getpid()),

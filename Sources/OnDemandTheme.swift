@@ -43,6 +43,11 @@ struct OnDemandTheme: View {
             .padding(.vertical, compact ? 8 : 23)
             .frame(maxWidth: 1320)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .trailing) {
+                OnDemandProgramSidebar(station: station, player: player,
+                                       width: min(310, geometry.size.width * 0.45))
+                    .id(station.id)
+            }
         }
         .foregroundStyle(.white)
         .background {
@@ -176,6 +181,7 @@ struct OnDemandTheme: View {
             songDetails = nil
             return
         }
+        if songDetails?.key == key, songDetails?.cover != nil { return }
         let track = key.track
         let artist = track.artist.components(separatedBy: " / ").first ?? track.artist
         guard !track.title.isEmpty, !artist.isEmpty,
@@ -183,7 +189,7 @@ struct OnDemandTheme: View {
               !Task.isCancelled else { return }
         songDetails = SongDetails(key: key, link: song.appleMusicURL, cover: nil)
         if let artwork = song.originalArtwork ?? song.artwork,
-           let cover = await CoverFlowArtwork.load(artwork), !Task.isCancelled {
+           let cover = await CoverFlowArtwork.load(artwork), !Task.isCancelled, songDetails?.key == key {
             songDetails?.cover = cover
         }
     }

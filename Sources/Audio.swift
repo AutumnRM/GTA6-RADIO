@@ -123,7 +123,8 @@ final class StreamAudio {
     private let node = AVAudioPlayerNode()
     private let tuningNode = AVAudioPlayerNode()
     private let selectionNode = AVAudioPlayerNode()
-    private lazy var selectionTone = VISelectionTone.bundledBuffer() ?? VISelectionTone.makeBuffer(format: AudioTools.format)
+    private var selectionGain: Float = 1
+    private lazy var selectionTone = VISelectionTone.bundledBuffer()
     private lazy var tuningSound = TuningStatic.makeBuffer()
     private let equalizer = AVAudioUnitEQ(numberOfBands: 5)
     private var reader: Decoder?
@@ -238,13 +239,14 @@ final class StreamAudio {
         tuningNode.play()
     }
 
-    func playSelectionTone() {
-        guard let selectionTone else { return }
-        if !engine.isRunning {
-            do { try engine.start() } catch { return }
-        }
-        // Retrigger immediately rather than queuing notes during fast navigation.
+    func playSelectionTone(favorite: Bool) {
+        guard node.volume > 0, let selectionTone else { return }
+        do {
+            if !engine.isRunning { try engine.start() }
+        } catch { return }
         selectionNode.stop()
+        selectionGain = favorite ? 1 : 0.65
+        selectionNode.volume = node.volume * selectionGain
         selectionNode.scheduleBuffer(selectionTone)
         selectionNode.play()
     }
@@ -257,7 +259,7 @@ final class StreamAudio {
         node.volume = value
         reader?.setAudible(value > 0)
         tuningNode.volume = value
-        selectionNode.volume = value
+        selectionNode.volume = value * selectionGain
     }
     func setBalance(_ value: Float) { node.pan = value }
     func setEQ(_ values: [Double]) {

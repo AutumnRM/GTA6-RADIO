@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Vice City FM YouTube player</title>
+<link rel="preconnect" href="https://www.youtube.com">
+<link rel="preload" href="https://www.youtube.com/iframe_api" as="script">
 <style>
 html, body { width: 100%; height: 100%; margin: 0; background: #000; overflow: hidden; }
 iframe { display: block; width: 100%; height: 100%; border: 0; }
@@ -230,11 +232,15 @@ const script = document.createElement("script");
 script.src = "https://www.youtube.com/iframe_api";
 script.onerror = () => {
   loading.hidden = true;
-  send("error");
+  send("connectionError");
 };
 document.head.append(script);
 send("initialized");
-setInterval(updatePlayback, 300);
+function pollPlayback() {
+  updatePlayback();
+  setTimeout(pollPlayback, phase === "seeking" ? 150 : 300);
+}
+setTimeout(pollPlayback, 300);
 </script>
 </body>
 </html>

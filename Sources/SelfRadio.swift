@@ -52,6 +52,7 @@ import ImageIO
     }
     func retry() { metadata.retryPermissions(); detector.retry(); restartMetadata() }
     func pauseExternalAudio() async -> String? {
+        if audioAccessVerified, !active { return nil }
         let previousPlayer = track?.player
         let previousPID = await SystemMediaControl.externalPlayerPID()
         let result = await metadata.pauseSupportedPlayers()

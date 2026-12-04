@@ -63,7 +63,9 @@ if (( ! debug )) && [[ -n $usage_url ]]; then
     /usr/bin/plutil -insert RadioDialUsageStatisticsURL -string "$usage_url" "$app/Contents/Info.plist"
 fi
 cp recognize.py "$app/Contents/Resources/recognize.py"
-cp Resources/VI-radio-selection.wav "$app/Contents/Resources/VI-radio-selection.wav"
+rm -f "$app/Contents/Resources/VI-radio-selection.wav" "$app/Contents/Resources/VI-radio-selection.mp3"
+cp Resources/VI-radio-selection.mov "$app/Contents/Resources/"
+
 cp Resources/SelfRadio.png "$app/Contents/Resources/SelfRadio.png"
 gta_resources="$app/Contents/Resources/GTARadio"
 rm -rf "$gta_resources"

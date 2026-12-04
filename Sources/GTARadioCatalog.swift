@@ -22,6 +22,15 @@ struct GTARadioTrack: Decodable, Equatable {
     let start: Int
     let title: String
     let artist: String
+
+    var displayTrack: Self? {
+        if artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           title.trimmingCharacters(in: .whitespacesAndNewlines)
+            .range(of: #"(?i)^track\s+[0-9]+$"#, options: .regularExpression) != nil {
+            return nil
+        }
+        return self
+    }
 }
 
 struct GTARadioTrackList {
@@ -35,15 +44,13 @@ struct GTARadioTrackList {
         }
     }
 
-    func track(at time: TimeInterval) -> GTARadioTrack? {
+    func program(at time: TimeInterval) -> GTARadioTrack? {
         guard time.isFinite, time >= 0 else { return nil }
-        guard let track = tracks.last(where: { Double($0.start) <= time }) else { return nil }
-        if track.artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           track.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            .range(of: #"(?i)^track\s+[0-9]+$"#, options: .regularExpression) != nil {
-            return nil
-        }
-        return track
+        return tracks.last { Double($0.start) <= time }
+    }
+
+    func track(at time: TimeInterval) -> GTARadioTrack? {
+        program(at: time)?.displayTrack
     }
 }
 

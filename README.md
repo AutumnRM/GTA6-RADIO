@@ -2,16 +2,15 @@
   <img src="https://readme-typing-svg.demolab.com/?font=VT323&size=70&duration=5000&pause=8000&color=39FF14&background=000000&center=true&vCenter=true&width=1000&height=80&lines=BEST+RADIO+player+on+macOS" />
 </div>
 
-<div align="center">
-  <a href="https://raw.githubusercontent.com/rogeryeoh49-bot/Radio-DIAL/main/assets/screenshots/02.jpg"><img src="assets/screenshots/02.jpg" width="52.3%" align="bottom" alt="VI radio with Self Radio in the station carousel" /></a>&thinsp;<a href="https://raw.githubusercontent.com/rogeryeoh49-bot/Radio-DIAL/main/assets/screenshots/03.jpg"><img src="assets/screenshots/03.jpg" width="47.1%" align="bottom" alt="Cover Flow with album artwork" /></a><br>
-  <a href="https://raw.githubusercontent.com/rogeryeoh49-bot/Radio-DIAL/main/assets/screenshots/04.jpg"><img src="assets/screenshots/04.jpg" width="48%" align="top" alt="FR-01 Receiver in the silver theme" /></a>&thinsp;<a href="https://raw.githubusercontent.com/rogeryeoh49-bot/Radio-DIAL/main/assets/screenshots/05.jpg"><img src="assets/screenshots/05.jpg" width="51.4%" align="top" alt="Radio DIAL station browser and visualizer" /></a>
-</div>
-
 <div align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></div>
 
 <h1 align="center">Radio DIAL</h1>
 <p align="center">A free, open-source player for worldwide live radio, podcasts, and On Demand on macOS.</p>
 <p align="center"><a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest">Download for macOS</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases">Releases</a></p>
+
+<p align="center">
+  <a href="assets/screenshots/product/01-radio-dial.webp"><img src="assets/screenshots/product/01-radio-dial.webp" width="100%" alt="Radio Dial for macOS and the VI Radio selector" /></a>
+</p>
 
 ## Features
 
@@ -44,6 +43,42 @@ The installer puts Radio DIAL in `~/Applications` and fetches FFmpeg if needed. 
 - **Clearer selection feedback.** Raised the VI Radio station selection sound.
 
 See the [v2.3.6 release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.6).
+
+## Product gallery
+
+### Tune in
+
+<p align="center">
+  <a href="assets/screenshots/product/02-fr-01-receiver.webp"><img src="assets/screenshots/product/02-fr-01-receiver.webp" width="49%" alt="FR-01 Receiver with city presets and AM/FM tuning" /></a>&thinsp;<a href="assets/screenshots/product/03-cover-flow.webp"><img src="assets/screenshots/product/03-cover-flow.webp" width="49%" alt="Cover Flow station artwork" /></a>
+</p>
+
+<p align="center">
+  <a href="assets/screenshots/product/04-on-demand.webp"><img src="assets/screenshots/product/04-on-demand.webp" width="49%" alt="On Demand player and searchable program schedule" /></a>&thinsp;<a href="assets/screenshots/product/05-stations-and-podcasts.webp"><img src="assets/screenshots/product/05-stations-and-podcasts.webp" width="49%" alt="Station favorites and podcast search" /></a>
+</p>
+
+### Make it yours
+
+<p align="center">
+  <a href="assets/screenshots/product/06-self-radio.webp"><img src="assets/screenshots/product/06-self-radio.webp" width="49%" alt="Self Radio and system audio settings" /></a>&thinsp;<a href="assets/screenshots/product/07-audio-and-mini-player.webp"><img src="assets/screenshots/product/07-audio-and-mini-player.webp" width="49%" alt="Equalizer presets and the mini player spectrum" /></a>
+</p>
+
+<p align="center">
+  <a href="assets/screenshots/product/08-recording-and-timers.webp"><img src="assets/screenshots/product/08-recording-and-timers.webp" width="100%" alt="Recording options and sleep timer" /></a>
+</p>
+
+<p align="center">
+  <a href="assets/screenshots/product/09-themes-and-settings.webp"><img src="assets/screenshots/product/09-themes-and-settings.webp" width="49%" alt="Themes, shortcuts and VI Radio settings" /></a>&thinsp;<a href="assets/screenshots/product/10-network-integrations-and-privacy.webp"><img src="assets/screenshots/product/10-network-integrations-and-privacy.webp" width="49%" alt="Network, integrations and privacy settings" /></a>
+</p>
+
+<details>
+<summary>More app screenshots</summary>
+
+<div align="center">
+  <a href="https://raw.githubusercontent.com/rogeryeoh49-bot/Radio-DIAL/main/assets/screenshots/02.jpg"><img src="assets/screenshots/02.jpg" width="52.3%" align="bottom" alt="VI radio with Self Radio in the station carousel" /></a>&thinsp;<a href="https://raw.githubusercontent.com/rogeryeoh49-bot/Radio-DIAL/main/assets/screenshots/03.jpg"><img src="assets/screenshots/03.jpg" width="47.1%" align="bottom" alt="Cover Flow with album artwork" /></a><br>
+  <a href="https://raw.githubusercontent.com/rogeryeoh49-bot/Radio-DIAL/main/assets/screenshots/04.jpg"><img src="assets/screenshots/04.jpg" width="48%" align="top" alt="FR-01 Receiver in the silver theme" /></a>&thinsp;<a href="https://raw.githubusercontent.com/rogeryeoh49-bot/Radio-DIAL/main/assets/screenshots/05.jpg"><img src="assets/screenshots/05.jpg" width="51.4%" align="top" alt="Radio DIAL station browser and visualizer" /></a>
+</div>
+
+</details>
 
 ## VI Radio
 

@@ -21,6 +21,7 @@ missing = [station["name"] for station in stations
 if missing:
     raise SystemExit(f"Missing ON DEMAND station artwork in {logos}: {', '.join(missing)}")
 PYTHON
+/bin/bash -n install.sh
 ./build.sh --universal
 out="$PWD/build/update-$tag"
 mkdir -p "$out"
@@ -28,5 +29,11 @@ cp appcast.xml "$out/appcast.xml"
 ditto -c -k --sequesterRsrc --keepParent "build/Radio Dial.app" "$out/Radio-Dial-macOS.zip"
 cp "$notes" "$out/Radio-Dial-macOS.html"
 build/sparkle/bin/generate_appcast --account org.radiodial.macos --maximum-deltas 0 --embed-release-notes --download-url-prefix "https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/$tag/" "$out"
-print "Prepared: $out/Radio-Dial-macOS.zip and $out/appcast.xml"
-print "Upload the ZIP to GitHub Release $tag, then publish the generated appcast.xml to the main branch."
+(
+    cd "$out"
+    /usr/bin/shasum -a 256 Radio-Dial-macOS.zip > Radio-Dial-macOS.zip.sha256
+)
+cp install.sh "$out/install.sh"
+print "Prepared release files in $out"
+print "Attach Radio-Dial-macOS.zip, Radio-Dial-macOS.zip.sha256 and install.sh to draft GitHub Release $tag."
+print "After publishing the release and checking the downloads, publish the generated appcast.xml to main."

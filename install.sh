@@ -12,7 +12,7 @@ install_radio_dial() (
         return 1
     fi
 
-    release="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/v2.3.6"
+    release="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest/download"
     applications="$HOME/Applications"
     app="$applications/Radio Dial.app"
     tools="$HOME/Library/Application Support/Radio Dial/Tools"
@@ -34,11 +34,18 @@ install_radio_dial() (
     /bin/rm -rf "$scratch"' EXIT
 
     echo "Downloading Radio DIAL…"
-    /usr/bin/curl -fsSL --retry 2 -o "$scratch/Radio-Dial-macOS.zip" "$release/Radio-Dial-macOS.zip"
-    /usr/bin/curl -fsSL --retry 2 -o "$scratch/Radio-Dial-macOS.zip.sha256" "$release/Radio-Dial-macOS.zip.sha256"
+    for asset in Radio-Dial-macOS.zip Radio-Dial-macOS.zip.sha256; do
+        if ! /usr/bin/curl -fsSL --retry 2 -o "$scratch/$asset" "$release/$asset" || [[ ! -s "$scratch/$asset" ]]; then
+            echo "Could not download $asset from the latest Radio DIAL release." >&2
+            return 1
+        fi
+    done
     (
         cd "$scratch"
-        /usr/bin/shasum -a 256 -c Radio-Dial-macOS.zip.sha256
+        if ! /usr/bin/shasum -a 256 -c Radio-Dial-macOS.zip.sha256; then
+            echo "Radio DIAL ZIP failed checksum verification. If a release just went live, try again." >&2
+            exit 1
+        fi
         /usr/bin/ditto -x -k Radio-Dial-macOS.zip .
     )
     /usr/bin/codesign --verify --deep --strict "$scratch/Radio Dial.app"

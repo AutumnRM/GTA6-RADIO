@@ -100,7 +100,7 @@ struct OnDemandEdgePalette: Sendable {
 
 @MainActor
 final class OnDemandEdgeHandle: ObservableObject {
-    static let size = NSSize(width: 37, height: 88)
+    static let size = NSSize(width: 37, height: 58)
     @Published var leftEdge = false
     @Published private(set) var hovered = false
     @Published private(set) var status: OnDemandEdgeStatus = .stopped
@@ -274,7 +274,7 @@ struct OnDemandEdgeHandleView: View {
     var body: some View {
         Button(action: restore) {
             glass
-                .frame(width: 30, height: 88)
+                .frame(width: 30, height: OnDemandEdgeHandle.size.height)
                 .contentShape(Capsule())
                 .offset(x: handle.hovered && !reduceMotion ? (handle.leftEdge ? 7 : -7) : 0)
         }
@@ -305,20 +305,24 @@ struct OnDemandEdgeHandleView: View {
                                                     startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
         }
         .overlay {
-            Image(systemName: handle.leftEdge ? "chevron.right" : "chevron.left")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
-        }
-        .overlay(alignment: .bottom) {
-            statusIcon
-                .id(handle.status)
-                .transition(.opacity)
-                .padding(.bottom, 11)
+            VStack(spacing: 0) {
+                Image(systemName: handle.leftEdge ? "chevron.right" : "chevron.left")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+                    .frame(maxHeight: .infinity)
+                statusIcon
+                    .id(handle.status)
+                    .transition(.opacity)
+                    .frame(maxHeight: .infinity)
+            }
+            .padding(.vertical, 5)
         }
     }
 
     private func coloredGlass(_ palette: OnDemandEdgePalette) -> some View {
+        let referenceHeight: CGFloat = 88
+        let height = OnDemandEdgeHandle.size.height
         let bass = Double(handle.levels.bass)
         let mid = Double(handle.levels.mid)
         let treble = Double(handle.levels.treble)
@@ -335,6 +339,9 @@ struct OnDemandEdgeHandleView: View {
             RadialGradient(colors: [.white.opacity(0.095 * mid), .clear],
                            center: .center, startRadius: 0, endRadius: 32)
         }
+        .frame(height: referenceHeight)
+        .scaleEffect(x: 1, y: height / referenceHeight)
+        .frame(height: height)
     }
 
     @ViewBuilder private var statusIcon: some View {

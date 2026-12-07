@@ -1195,17 +1195,17 @@ private final class DialDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
     @objc private func volumeUp() { dial?.setVolume((dial?.prefs.volume ?? 0) + 5) }
     @objc private func volumeDown() { dial?.setVolume((dial?.prefs.volume ?? 0) - 5) }
     @objc private func mute() { dial?.toggleMute() }
-    @objc private func playPause() {
-        let controller = VIRadioController.shared
-        if controller.activeOnDemandStation != nil { controller.toggleOnDemandPlayback() }
-        else { dial?.togglePlayback() }
-    }
+    @objc private func playPause() { dial?.togglePlayback() }
     @objc private func stop() {
         VIRadioController.shared.stopOnDemand()
         dial?.stop()
     }
     @objc private func record() { showPlayer(); dial?.toggleRecording() }
     @objc private func mini() { showPlayer(); dial?.mini.toggle() }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        VIRadioController.shared.vehicleControls.releaseCaffeine()
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let dial else { return .terminateNow }
@@ -1216,7 +1216,12 @@ private final class DialDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         dial.stop()
         dial.flushPendingPreferences()
         nowPlaying?.tearDown()
-        dial.audio.afterRecordingsSaved { sender.reply(toApplicationShouldTerminate: true) }
+        dial.audio.afterRecordingsSaved {
+            Task { @MainActor in
+                await VIRadioController.shared.vehicleControls.releaseLightingOverrides()
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+        }
         return .terminateLater
     }
 }

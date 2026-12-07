@@ -29,7 +29,9 @@ let intersection = 0;
 let didRequestPlayback = false;
 let wantsToPlay = !window.stationInitiallyPaused;
 let soundRequested = false;
-let randomPosition;
+const resumePosition = Number.isFinite(window.stationResumePosition) ? window.stationResumePosition : undefined;
+let targetPosition;
+let didRetryResume = false;
 let firstPosition;
 let startupPosition;
 let seekDeadline;
@@ -108,20 +110,30 @@ function updatePlayback() {
     }
     // Let the playback clock advance before switching to an unbuffered position.
     if (time - firstPosition < 0.5) return;
-    if (duration <= 10) {
+    if (resumePosition === undefined && duration <= 10) {
       finishStartup(time, duration);
       return;
     }
     startupPosition = time;
-    randomPosition = 1 + Math.floor(Math.random() * (Math.floor(duration) - 8));
+    targetPosition = resumePosition === undefined
+      ? 1 + Math.floor(Math.random() * (Math.floor(duration) - 8))
+      : Math.min(Math.max(resumePosition, 0), Math.max(duration - 1, 0));
     phase = "seeking";
     seekDeadline = performance.now() + 4500;
-    send("randomSeek", { time: randomPosition });
-    player.seekTo(randomPosition, true);
+    send(resumePosition === undefined ? "randomSeek" : "resumeSeek", { time: targetPosition });
+    player.seekTo(targetPosition, true);
   } else if (phase === "seeking") {
-    if (state === YT.PlayerState.PLAYING && Math.abs(time - randomPosition) < 5) {
+    const tolerance = resumePosition === undefined ? 5 : 2;
+    if (state === YT.PlayerState.PLAYING && Math.abs(time - targetPosition) < tolerance) {
       finishStartup(time, duration);
     } else if (performance.now() >= seekDeadline) {
+      if (resumePosition !== undefined) {
+        if (!didRetryResume) {
+          didRetryResume = true;
+          player.seekTo(targetPosition, true);
+        }
+        return;
+      }
       phase = "recovering";
       send("seekFallback", { time: startupPosition });
       // Return once to the position that had already played on this same iframe.

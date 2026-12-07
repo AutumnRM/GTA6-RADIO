@@ -38,6 +38,7 @@ struct GTAVehicleHUD: View {
     let advance: () -> Void
     let select: (Int) -> Void
     let width: CGFloat
+    var outputRoutingChanged: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var monitor = VehicleHUDMonitor()
     @State private var didWarmDiagnostics = false
@@ -50,6 +51,7 @@ struct GTAVehicleHUD: View {
 
     private var scale: CGFloat { width / 390 }
     private var page: Int { ((position % 3) + 3) % 3 }
+    private var panelHeight: CGFloat { [113, 209, 173][page] * scale }
     private let labels = ["Vehicle Information", "Vehicle Condition", "Sound System"]
     private let white = Color(rgb: 0xEEEEEE)
     private let red = Color(rgb: 0xF16B6B)
@@ -87,12 +89,12 @@ struct GTAVehicleHUD: View {
                 .padding(.leading, 5 * scale)
                 .accessibilityLabel("Next vehicle HUD page")
             }
-            HUDPageLayout(position: CGFloat(position)) {
+            HUDPageLayout(position: CGFloat(position), height: panelHeight) {
                 information.accessibilityHidden(page != 0)
                 diagnostics.accessibilityHidden(page != 1)
                 sound.accessibilityHidden(page != 2)
             }
-            .frame(width: width, height: [113, 209, 173][page] * scale, alignment: .bottom)
+            .frame(width: width)
             .clipped()
             .allowsHitTesting(false)
         }
@@ -101,6 +103,7 @@ struct GTAVehicleHUD: View {
             for await update in outputObserver.updates() {
                 output = update.output
                 if update.volumeChanged { select(2) }
+                if update.routingChanged { outputRoutingChanged() }
             }
         }
         .onDisappear { outputObserver.stop() }
@@ -150,11 +153,14 @@ struct GTAVehicleHUD: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 64 * scale)
             .background(VIRadioPanelColor.header)
-            .overlay(alignment: .trailing) {
+            .overlay {
                 Image(systemName: icon)
                     .font(.system(size: 45 * scale, weight: .medium))
                     .foregroundStyle(Color(rgb: 0x858596).opacity(0.36))
+                    .scaleEffect(2)
                     .padding(.trailing, 20 * scale)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    .clipped()
                     .accessibilityHidden(true)
             }
             rows()
@@ -186,7 +192,7 @@ struct GTAVehicleHUD: View {
     }
 
     private var sound: some View {
-        panel("Infotainment", "Sound System", icon: "speaker.wave.2.fill", height: 109) {
+        panel("Infotainment", "Sound System", icon: "hifispeaker.fill", height: 109) {
             VStack(spacing: 1 * scale) {
                 row("Output", output.name ?? "N/A")
                 row("Volume", percentage(output.muted == true ? 0 : output.volume))
@@ -271,13 +277,18 @@ private struct HUDKeyShape: Shape {
 // Each page stays mounted. The wrap occurs outside the visible aperture.
 private struct HUDPageLayout: Layout {
     var position: CGFloat
-    var animatableData: CGFloat {
-        get { position }
-        set { position = newValue }
+    var height: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(position, height) }
+        set {
+            position = newValue.first
+            height = newValue.second
+        }
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        proposal.replacingUnspecifiedDimensions()
+        CGSize(width: proposal.replacingUnspecifiedDimensions().width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

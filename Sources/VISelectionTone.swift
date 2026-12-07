@@ -2,8 +2,16 @@ import AVFoundation
 
 enum VISelectionTone {
     static func bundledBuffer() -> AVAudioPCMBuffer? {
-        guard let url = Bundle.main.url(forResource: "VI-radio-selection", withExtension: "mov") else { return nil }
-        return loadBuffer(from: url)
+        guard let url = Bundle.main.url(forResource: "VI-radio-selection", withExtension: "mov"),
+              let buffer = loadBuffer(from: url),
+              let channels = buffer.floatChannelData else { return nil }
+        let gain: Float = 1.413 // +3 dB on the cue only.
+        for channel in 0..<Int(buffer.format.channelCount) {
+            for frame in 0..<Int(buffer.frameLength) {
+                channels[channel][frame] *= gain
+            }
+        }
+        return buffer
     }
 
     static func loadBuffer(from url: URL) -> AVAudioPCMBuffer? {

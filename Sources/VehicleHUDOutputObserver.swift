@@ -7,6 +7,7 @@ final class VehicleHUDOutputObserver {
     struct Update {
         let output: VehicleHUDMonitor.Output
         let volumeChanged: Bool
+        let routingChanged: Bool
     }
 
     private struct Listener {
@@ -21,7 +22,7 @@ final class VehicleHUDOutputObserver {
     }
 
     private var continuation: AsyncStream<Update>.Continuation?
-    private var systemListener: Listener?
+    private var systemListeners: [Listener] = []
     private var deviceListeners: [Listener] = []
     private var device = AudioDeviceID(kAudioObjectUnknown)
     private var baseline: VehicleHUDMonitor.Output?
@@ -38,10 +39,11 @@ final class VehicleHUDOutputObserver {
                 self.stop()
             }
         }
-        systemListener = listen(AudioObjectID(kAudioObjectSystemObject),
-                                kAudioHardwarePropertyDefaultOutputDevice,
-                                scope: kAudioObjectPropertyScopeGlobal) { [weak self] in
-            self?.bindDevice()
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        systemListeners = [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices].compactMap { selector in
+            listen(system, selector, scope: kAudioObjectPropertyScopeGlobal) { [weak self] in
+                self?.bindDevice(routingChanged: true)
+            }
         }
         bindDevice()
         return stream
@@ -51,17 +53,20 @@ final class VehicleHUDOutputObserver {
         generation += 1
         continuation?.finish()
         continuation = nil
-        systemListener?.remove()
-        systemListener = nil
+        systemListeners.forEach { $0.remove() }
+        systemListeners.removeAll()
         deviceListeners.forEach { $0.remove() }
         deviceListeners.removeAll()
         device = kAudioObjectUnknown
         baseline = nil
     }
 
-    private func bindDevice() {
+    private func bindDevice(routingChanged: Bool = true) {
         let next = VehicleHUDMonitor.defaultOutputDevice()
-        guard baseline == nil || next != device else { return }
+        guard baseline == nil || next != device else {
+            if routingChanged { publish(routingChanged: true) }
+            return
+        }
         deviceListeners.forEach { $0.remove() }
         device = next
         baseline = nil
@@ -71,12 +76,18 @@ final class VehicleHUDOutputObserver {
             listen(next, kAudioDevicePropertyVolumeScalar, scope: kAudioDevicePropertyScopeOutput, element: 1),
             listen(next, kAudioDevicePropertyVolumeScalar, scope: kAudioDevicePropertyScopeOutput, element: 2),
             listen(next, kAudioDevicePropertyMute, scope: kAudioDevicePropertyScopeOutput),
-            listen(next, kAudioDevicePropertyNominalSampleRate, scope: kAudioObjectPropertyScopeGlobal)
+            listen(next, kAudioDevicePropertyNominalSampleRate, scope: kAudioObjectPropertyScopeGlobal),
+            listen(next, kAudioObjectPropertyName, scope: kAudioObjectPropertyScopeGlobal) { [weak self] in
+                self?.publish(routingChanged: true)
+            },
+            listen(next, kAudioDevicePropertyDataSource, scope: kAudioDevicePropertyScopeOutput) { [weak self] in
+                self?.publish(routingChanged: true)
+            }
         ].compactMap { $0 }
-        publish()
+        publish(routingChanged: routingChanged)
     }
 
-    private func publish() {
+    private func publish(routingChanged: Bool = false) {
         guard device == VehicleHUDMonitor.defaultOutputDevice() else {
             bindDevice()
             return
@@ -84,7 +95,7 @@ final class VehicleHUDOutputObserver {
         let output = VehicleHUDMonitor.output(device: device)
         let changed = baseline.map { $0.volume != output.volume || $0.muted != output.muted } ?? false
         baseline = output
-        continuation?.yield(Update(output: output, volumeChanged: changed))
+        continuation?.yield(Update(output: output, volumeChanged: changed, routingChanged: routingChanged))
     }
 
     private func listen(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,

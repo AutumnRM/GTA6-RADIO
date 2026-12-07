@@ -34,6 +34,7 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
     private var expandedFrame: NSRect?
     private var stowedEdge: Edge?
     private var dragOffset: NSPoint?
+    private var edgeHandleCenterY: CGFloat?
     private var hovered = false
     private(set) var isArtworkCrop = false
     private var expandedOpacity = GTARadioMiniPlayer.defaultOpacity
@@ -271,8 +272,9 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
     private func showArtworkCrop(_ edge: Edge, in area: NSRect, from original: NSRect) {
         let size = videoHost.bounds.size
         let side = (size.width * Self.artworkWidthFraction).rounded()
+        let centerY = edgeHandleCenterY ?? original.midY
         let crop = NSRect(x: edge == .left ? area.minX : area.maxX - side,
-                          y: min(max(original.midY - side / 2, area.minY), area.maxY - side),
+                          y: min(max(centerY - side / 2, area.minY), area.maxY - side),
                           width: side, height: side)
         // The outer surface clips the view. WebKit keeps its full-size viewport.
         videoHost.autoresizingMask = []
@@ -305,6 +307,8 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
+        panel.onClick = { [weak self] in self?.restoreFromEdge() }
+        panel.onDrag = { [weak self] delta in self?.moveRestoreHandle(by: delta) }
         NotificationCenter.default.addObserver(panel, selector: #selector(RestorePanel.handleOcclusionChanged),
             name: NSWindow.didChangeOcclusionStateNotification, object: panel)
         let hosting = RestoreHandleHosting(rootView: OnDemandEdgeHandleView(handle: edgeHandle) { [weak self] in
@@ -327,11 +331,29 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
     private func showRestorePanel(_ edge: Edge, in area: NSRect, alignedWith original: NSRect) {
         let size = OnDemandEdgeHandle.size
         let x = edge == .left ? area.minX + 3 : area.maxX - size.width - 3
-        let y = min(max(original.midY - size.height / 2, area.minY), area.maxY - size.height)
+        let centerY = edgeHandleCenterY ?? original.midY
+        let y = min(max(centerY - size.height / 2, area.minY), area.maxY - size.height)
         edgeHandle.leftEdge = edge == .left
         restorePanel.setFrameOrigin(NSPoint(x: x, y: y))
         restorePanel.orderFrontRegardless()
         restorePanel.updateHandleVisibility()
+    }
+
+    private func moveRestoreHandle(by delta: CGFloat) {
+        guard isArtworkCrop, let area = restorePanel.screen?.visibleFrame else { return }
+        let handleFrame = restorePanel.frame
+        let y = min(max(handleFrame.minY + delta, area.minY), area.maxY - handleFrame.height)
+        let centerY = y + handleFrame.height / 2
+        edgeHandleCenterY = centerY
+        restorePanel.setFrameOrigin(NSPoint(x: handleFrame.minX, y: y))
+
+        if var restore = expandedFrame {
+            restore.origin.y = centerY - restore.height / 2
+            expandedFrame = fitted(restore, in: area)
+        }
+
+        let cropY = min(max(centerY - frame.height / 2, area.minY), area.maxY - frame.height)
+        setFrameOrigin(NSPoint(x: frame.minX, y: cropY))
     }
 
     private func hideRestorePanel() {
@@ -358,7 +380,37 @@ final class GTARadioMiniPlayer: NSPanel, NSWindowDelegate {
 
     private final class RestorePanel: NSPanel {
         var onVisibility: ((Bool) -> Void)?
+        var onClick: (() -> Void)?
+        var onDrag: ((CGFloat) -> Void)?
+        private var pressLocation: NSPoint?
+        private var lastDragY: CGFloat?
         override var canBecomeKey: Bool { false }
+        override var acceptsFirstResponder: Bool { false }
+
+        override func sendEvent(_ event: NSEvent) {
+            let mouse = NSEvent.mouseLocation
+            switch event.type {
+            case .leftMouseDown:
+                pressLocation = mouse
+                lastDragY = nil
+            case .leftMouseDragged:
+                guard let pressLocation else { return }
+                if let lastDragY {
+                    onDrag?(mouse.y - lastDragY)
+                } else {
+                    guard hypot(mouse.x - pressLocation.x, mouse.y - pressLocation.y) >= 4 else { return }
+                    onDrag?(mouse.y - pressLocation.y)
+                }
+                lastDragY = mouse.y
+            case .leftMouseUp:
+                let wasClick = pressLocation != nil && lastDragY == nil
+                pressLocation = nil
+                lastDragY = nil
+                if wasClick { onClick?() }
+            default:
+                super.sendEvent(event)
+            }
+        }
 
         @objc func handleOcclusionChanged() { updateHandleVisibility() }
 

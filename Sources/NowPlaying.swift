@@ -15,6 +15,13 @@ final class NowPlaying {
     private var artworkURL: URL?
     private var artwork: MPMediaItemArtwork?
     private var artworkLoad: Task<Void, Never>?
+    private struct VideoArtworkKey: Equatable {
+        let stationID: String
+        let track: GTARadioTrack
+    }
+    private var videoArtworkKey: VideoArtworkKey?
+    private var videoArtwork: MPMediaItemArtwork?
+    private var videoArtworkLoad: Task<Void, Never>?
     private var targets: [(MPRemoteCommand, Any)] = []
 
     init(dial: DialState) {
@@ -51,6 +58,7 @@ final class NowPlaying {
             .sink { [weak self] _ in self?.refresh() }
         onDemandObservation = vi.onDemandPlayback.$state.map { _ in () }
             .merge(with: vi.youtube.timelineChanged)
+            .merge(with: vi.youtube.$currentTrack.map { _ in () })
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refresh() }
         onDemandPreferenceObservation = dial.$prefs
@@ -85,6 +93,7 @@ final class NowPlaying {
             refreshVideo(at: index, showsProgress: dial.prefs.viOnDemandShowsSystemProgress ?? false)
             return
         }
+        loadVideoArtwork(nil)
         let active = dial.playback != .stopped && dial.source != nil && dial.source?.isSelfRadio != true && !dial.waitingForExternalAudio
         let canSeek = active && dial.source?.isRadio == false && dial.length.isFinite && dial.length > 0
         updateCommands(active: active, canSeek: canSeek)
@@ -127,6 +136,7 @@ final class NowPlaying {
         }
         updateCommands(active: true, canSeek: timeline != nil)
         loadArtwork(vi.onDemandLogos[index])
+        loadVideoArtwork(track.map { VideoArtworkKey(stationID: station.id, track: $0) })
         var metadata: [String: Any] = [
             MPMediaItemPropertyTitle: track?.title ?? station.name,
             MPMediaItemPropertyAlbumTitle: station.name,
@@ -135,7 +145,7 @@ final class NowPlaying {
             MPNowPlayingInfoPropertyPlaybackRate: state == .playing ? 1.0 : 0.0
         ]
         if let track { metadata[MPMediaItemPropertyArtist] = track.artist }
-        if let artwork { metadata[MPMediaItemPropertyArtwork] = artwork }
+        if let cover = videoArtwork ?? artwork { metadata[MPMediaItemPropertyArtwork] = cover }
         if let timeline {
             metadata[MPNowPlayingInfoPropertyElapsedPlaybackTime] = timeline.position
             metadata[MPMediaItemPropertyPlaybackDuration] = timeline.duration
@@ -175,15 +185,41 @@ final class NowPlaying {
         artworkLoad = Task { [weak self] in
             guard let image = await CoverFlowArtwork.load(url),
                   !Task.isCancelled, let self, self.artworkURL == url else { return }
-            let size = NSSize(width: image.width, height: image.height)
-            let cover = NSImage(cgImage: image, size: size)
-            self.artwork = MPMediaItemArtwork(boundsSize: size) { _ in cover }
+            self.artwork = Self.mediaArtwork(image)
             self.refresh()
         }
     }
 
+    private func loadVideoArtwork(_ key: VideoArtworkKey?) {
+        guard videoArtworkKey != key else { return }
+        videoArtworkLoad?.cancel()
+        videoArtworkLoad = nil
+        videoArtworkKey = key
+        videoArtwork = nil
+        guard let key else { return }
+        let track = key.track
+        // Use the same main artist and artwork as the ON DEMAND theme.
+        let artist = track.artist.components(separatedBy: " / ").first ?? track.artist
+        guard !track.title.isEmpty, !artist.isEmpty else { return }
+        videoArtworkLoad = Task { [weak self] in
+            guard let match = try? await Catalog.songMatch(title: track.title, artist: artist),
+                  let url = match.originalArtwork ?? match.artwork,
+                  !Task.isCancelled, let image = await CoverFlowArtwork.load(url),
+                  !Task.isCancelled, let self, self.videoArtworkKey == key else { return }
+            self.videoArtwork = Self.mediaArtwork(image)
+            self.refresh()
+        }
+    }
+
+    private static func mediaArtwork(_ image: CGImage) -> MPMediaItemArtwork {
+        let size = NSSize(width: image.width, height: image.height)
+        let cover = NSImage(cgImage: image, size: size)
+        return MPMediaItemArtwork(boundsSize: size) { _ in cover }
+    }
+
     func tearDown() {
         loadArtwork(nil)
+        loadVideoArtwork(nil)
         observation?.cancel()
         observation = nil
         onDemandObservation?.cancel()

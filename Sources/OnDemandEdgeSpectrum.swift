@@ -1,4 +1,5 @@
 import Accelerate
+import CoreGraphics
 import CoreMedia
 import ScreenCaptureKit
 import os
@@ -169,6 +170,11 @@ final class OnDemandEdgeAudio: NSObject, SCStreamOutput, SCStreamDelegate, @unch
 
     @MainActor
     func run(displayID: CGDirectDisplayID?, onStarted: @MainActor () -> Void) async throws {
+        // The edge spectrum is optional. Starting or restoring the mini-player
+        // may use existing permission, but must not trigger a consent prompt.
+        guard CGPreflightScreenCaptureAccess() else {
+            throw CocoaError(.userCancelled)
+        }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         try Task.checkCancellation()
         guard let app = content.applications.first(where: { $0.processID == getpid() }),

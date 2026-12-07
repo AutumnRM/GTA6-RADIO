@@ -20,6 +20,8 @@ private final class TestAdapter: GTARadioPlaybackAdapter {
 struct Test {
     static func main() async throws {
         testNavigation()
+        testShortcutVehicleArrow()
+        testVehicleKeys()
         testOnDemandHighlight()
         testScrollNavigation()
         let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
@@ -80,17 +82,63 @@ struct Test {
         let unavailable = GTARadioStation(id: "unavailable", name: "Unavailable", logoFilename: nil,
             description: nil, sources: [])
         try await testPlayback(unavailable)
-        print("VI Radio category bounds, separate cursors, catalog, logo variants and playback coordination passed")
+        print("VI Radio category wrapping, separate cursors, catalog, logo variants and playback coordination passed")
+    }
+
+    private static func testVehicleKeys() {
+        for key: UInt16 in [50, 123] { precondition(VehicleKeyAction(keyCode: key) == .select(-1)) }
+        for key: UInt16 in [48, 124] { precondition(VehicleKeyAction(keyCode: key) == .select(1)) }
+        for key: UInt16 in [1, 36, 49, 76] { precondition(VehicleKeyAction(keyCode: key) == .trigger) }
+        for key: UInt16 in [13, 53, 125, 126] { precondition(VehicleKeyAction(keyCode: key) == nil) }
+
+        var cursor = VIRadioCursor()
+        cursor.move(-1)
+        precondition(cursor.index(count: 5) == 4)
+        cursor.move(1)
+        precondition(cursor.index(count: 5) == 0)
+        precondition((-2...2).compactMap { cursor.index(count: 5, offset: $0) } == [3, 4, 0, 1, 2])
+    }
+
+    private static func testShortcutVehicleArrow() {
+        var navigation = VIRadioNavigation()
+        navigation.category = .vehicle
+        navigation.rememberCategoryOnClose()
+        for arrow: UInt16 in [123, 124, 125, 126] {
+            navigation.open(radioIndex: 0, openedByShortcut: true)
+            precondition(navigation.category == .vehicle)
+            precondition(!navigation.takeFirstVehicleArrow(keyCode: 48))
+            precondition(navigation.takeFirstVehicleArrow(keyCode: arrow))
+            precondition(!navigation.takeFirstVehicleArrow(keyCode: arrow))
+        }
+        navigation.open(radioIndex: 4, onDemandIndex: 7, openedByShortcut: true, playingCategory: .onDemand)
+        precondition(navigation.category == .onDemand)
+        precondition(navigation[.onDemand].index(count: 25) == 7)
+        navigation.open(radioIndex: 0, onDemandIndex: 7, openedByShortcut: true, playingCategory: .radio)
+        precondition(navigation.category == .radio)
+        precondition(navigation[.radio].index(count: 25) == 0)
+        navigation.open(radioIndex: 0, openedByShortcut: true)
+        precondition(navigation.category == .vehicle)
+        navigation.open(radioIndex: 0)
+        precondition(!navigation.takeFirstVehicleArrow(keyCode: 123))
+        navigation.open(radioIndex: 0, openedByShortcut: true)
+        navigation.category = .radio
+        navigation.category = .vehicle
+        precondition(!navigation.takeFirstVehicleArrow(keyCode: 123))
+        navigation.category = .onDemand
+        navigation.rememberCategoryOnClose()
+        navigation.open(radioIndex: 0, openedByShortcut: true)
+        precondition(navigation.category == .onDemand)
+        precondition(!navigation.takeFirstVehicleArrow(keyCode: 123))
     }
 
     private static func testNavigation() {
         var navigation = VIRadioNavigation()
         navigation.open(radioIndex: 17)
         precondition(navigation.category == .radio)
-        precondition(VIRadioCategory.vehicle.neighbor(-1) == nil)
+        precondition(VIRadioCategory.vehicle.neighbor(-1) == .onDemand)
         precondition(VIRadioCategory.vehicle.neighbor(1) == .radio)
         precondition(VIRadioCategory.radio.neighbor(1) == .onDemand)
-        precondition(VIRadioCategory.onDemand.neighbor(1) == nil)
+        precondition(VIRadioCategory.onDemand.neighbor(1) == .vehicle)
 
         navigation.category = .onDemand
         navigation[.onDemand].move(-1)
@@ -102,6 +150,24 @@ struct Test {
         precondition(navigation[.vehicle].index(count: 0) == nil)
         precondition(navigation[.vehicle].distance(to: 0, count: 0) == nil)
 
+        var burst = VIRadioCursor(position: 22)
+        for step in 0..<12 { burst.move(1, at: Double(step) * 0.025) }
+        precondition(burst.retainedSlots == 18...38)
+        burst.move(-2, at: 0.31)
+        precondition(burst.retainedSlots == 18...38)
+        precondition(burst.index(count: 25) == 7)
+        burst.move(1, at: 0.8)
+        precondition(burst.retainedSlots == 28...37)
+        navigation[.onDemand] = burst
+        navigation.enterOnDemand(activeIndex: 8, playableIndices: [], stationCount: 25)
+        precondition(navigation[.onDemand].position == 33)
+        precondition(navigation[.onDemand].placementID == 0)
+        navigation.enterOnDemand(activeIndex: 9, playableIndices: [], stationCount: 25)
+        precondition(navigation[.onDemand].position == 34)
+        precondition(navigation[.onDemand].placementID == 1)
+        precondition(navigation[.onDemand].retainedSlots == 30...38)
+        navigation[.onDemand] = VIRadioCursor(position: -1)
+
         navigation.open(radioIndex: 3)
         precondition(navigation.category == .radio)
         precondition(navigation[.radio].index(count: 40) == 3)
@@ -111,6 +177,19 @@ struct Test {
         precondition(navigation.category == .onDemand)
         precondition(navigation[.onDemand].index(count: 23) == 20)
         precondition(navigation[.radio].index(count: 40) == 3)
+
+        for category in VIRadioCategory.allCases {
+            navigation.category = category
+            navigation.rememberCategoryOnClose()
+            navigation.open(radioIndex: 11, onDemandIndex: 5)
+            precondition(navigation.category == category)
+            navigation.open(radioIndex: 11)
+            precondition(navigation.category == category)
+            navigation.open(radioIndex: 0, restoreCategory: false)
+            precondition(navigation.category == .radio)
+            navigation.open(radioIndex: 11)
+            precondition(navigation.category == category)
+        }
     }
 
     private static func testScrollNavigation() {
@@ -121,7 +200,7 @@ struct Test {
 
         scroll = VIRadioScrollNavigation()
         precondition(scroll.step(horizontal: 2, vertical: -14, precise: true, inGesture: true, at: 1) == nil)
-        precondition(scroll.step(horizontal: -32, vertical: -22, precise: true, inGesture: true, at: 1.1) == .category(1))
+        precondition(scroll.step(horizontal: -32, vertical: -6, precise: true, inGesture: true, at: 1.1) == .category(1))
         precondition(scroll.step(horizontal: 0, vertical: -70, precise: true, inGesture: true, at: 1.2) == nil)
 
         scroll = VIRadioScrollNavigation()
@@ -134,7 +213,10 @@ struct Test {
         navigation.open(radioIndex: 0)
         navigation.enterOnDemand(activeIndex: nil, playableIndices: [2], stationCount: 5)
         precondition(navigation[.onDemand].index(count: 5) == 2)
-        navigation[.onDemand].move(1)
+        let placementID = navigation[.onDemand].placementID
+        precondition(placementID == 1)
+        navigation[.onDemand].move(1, at: 1)
+        precondition(navigation[.onDemand].placementID == placementID)
         navigation.category = .radio
         navigation.enterOnDemand(activeIndex: nil, playableIndices: [0], stationCount: 5)
         precondition(navigation[.onDemand].index(count: 5) == 3)

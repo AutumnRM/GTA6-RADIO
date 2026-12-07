@@ -223,7 +223,8 @@
       {
         "type": "youtube",
         "url": "https://www.youtube.com/watch?v=ur_PsGA1D4U",
-        "trackList": "the-wipe-tracks"
+        "trackList": "the-wipe-tracks",
+        "requiresAgeVerification": true
       }
     ]
   },

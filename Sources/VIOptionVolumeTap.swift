@@ -10,9 +10,9 @@ final class VIOptionVolumeTap {
 
         var message: String {
             switch self {
-            case .permission: "Allow Radio Dial in Accessibility to filter Option + volume in VI Radio."
-            case .creation: "macOS did not create the Option + volume event tap."
-            case .disabled: "macOS disabled the Option + volume event tap."
+            case .permission: "Allow Radio Dial in Accessibility to handle Option + volume and Option + Space in VI Radio."
+            case .creation: "macOS did not create the VI Radio keyboard event tap."
+            case .disabled: "macOS disabled the VI Radio keyboard event tap."
             }
         }
     }
@@ -21,11 +21,25 @@ final class VIOptionVolumeTap {
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var mediaSource: CGEventSource?
+    private var consumesOptionSpace: (() -> Bool)?
+    private var optionSpacePressed = false
+    private var didRequestPermission = false
     private var onFailure: ((Failure) -> Void)?
     private static let mediaType = CGEventType(rawValue: 14)!
     private static let modifiers: CGEventFlags = [.maskAlternate, .maskControl, .maskCommand, .maskShift]
 
-    func start(onFailure: @escaping (Failure) -> Void) {
+    func requestPermissionIfNeeded() {
+        guard !didRequestPermission, !AXIsProcessTrusted() || !CGPreflightPostEventAccess() else { return }
+        guard NSApp.mainWindow != nil || NSApp.keyWindow != nil else { return }
+        didRequestPermission = true
+        if !AXIsProcessTrusted() {
+            SystemAccessibilityPermission.requestNativePromptIfNeeded()
+        } else {
+            _ = CGRequestPostEventAccess()
+        }
+    }
+
+    func start(consumesOptionSpace: @escaping () -> Bool, onFailure: @escaping (Failure) -> Void) {
         guard tap == nil else { return }
         let trusted = AXIsProcessTrusted()
         let canPost = CGPreflightPostEventAccess()
@@ -36,7 +50,9 @@ final class VIOptionVolumeTap {
         }
         guard let mediaSource = CGEventSource(stateID: .privateState),
               let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-                  eventsOfInterest: CGEventMask(1) << Self.mediaType.rawValue,
+                  eventsOfInterest: (CGEventMask(1) << Self.mediaType.rawValue)
+                    | (CGEventMask(1) << CGEventType.keyDown.rawValue)
+                    | (CGEventMask(1) << CGEventType.keyUp.rawValue),
                   callback: { proxy, type, event, context in
                       guard let context else { return Unmanaged.passUnretained(event) }
                       return MainActor.assumeIsolated {
@@ -57,6 +73,7 @@ final class VIOptionVolumeTap {
         self.tap = tap
         self.mediaSource = mediaSource
         self.runLoopSource = source
+        self.consumesOptionSpace = consumesOptionSpace
         self.onFailure = onFailure
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
@@ -74,6 +91,8 @@ final class VIOptionVolumeTap {
         tap = nil
         runLoopSource = nil
         mediaSource = nil
+        consumesOptionSpace = nil
+        optionSpacePressed = false
         onFailure = nil
     }
 
@@ -81,6 +100,19 @@ final class VIOptionVolumeTap {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             recover(reason: type)
             return Unmanaged.passUnretained(event)
+        }
+        if (type == .keyDown || type == .keyUp), event.getIntegerValueField(.keyboardEventKeycode) == 49 {
+            if type == .keyUp, optionSpacePressed {
+                optionSpacePressed = false
+                return nil
+            }
+            if type == .keyDown, event.flags.intersection(Self.modifiers) == .maskAlternate {
+                if optionSpacePressed { return nil }
+                if consumesOptionSpace?() == true {
+                    optionSpacePressed = true
+                    return nil
+                }
+            }
         }
         guard type == Self.mediaType,
               event.flags.intersection(Self.modifiers) == .maskAlternate,

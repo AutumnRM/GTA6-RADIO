@@ -16,6 +16,7 @@ struct GTARadioSource: Codable {
     let type: Kind
     let url: URL
     var trackList: String? = nil
+    var requiresAgeVerification: Bool? = nil
 }
 
 struct GTARadioTrack: Decodable, Equatable {

@@ -128,6 +128,7 @@ final class StreamAudio {
     private lazy var tuningSound = TuningStatic.makeBuffer()
     private let equalizer = AVAudioUnitEQ(numberOfBands: 5)
     private var reader: Decoder?
+    private var configurationObserver: NSObjectProtocol?
     private let capture = Capture()
     var onFailure: (String) -> Void = { _ in }
     var onStarted: (TimeInterval) -> Void = { _ in }
@@ -160,6 +161,33 @@ final class StreamAudio {
         }
         capture.onInterrupted = { [weak self] in self?.onRecordingInterrupted($0) }
         capture.onSaved = { [weak self] in self?.onSaved($0) }
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self] _ in
+            // Restart the engine only after Core Audio leaves its configuration callback.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let reader = self.reader else { return }
+                self.recoverOutput(for: reader, retries: 3)
+            }
+        }
+    }
+
+    deinit {
+        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+    }
+
+    private func recoverOutput(for decoder: Decoder, retries: Int) {
+        guard reader === decoder else { return }
+        do {
+            if !engine.isRunning { try engine.start() }
+            if !decoder.isPaused, !node.isPlaying { node.play() }
+        } catch {
+            guard retries > 0 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak decoder] in
+                guard let self, let decoder else { return }
+                self.recoverOutput(for: decoder, retries: retries - 1)
+            }
+        }
     }
 
     func prepareSystemAudioMonitoring() throws {
@@ -353,6 +381,7 @@ private final class Decoder {
     var onExit: (Bool, String?) -> Void = { _, _ in }
     var lastAudioOutput: TimeInterval? { meterLock.withLock { outputTime } }
     var latest: MeterFrame { meterLock.withLock { last } }
+    var isPaused: Bool { meterLock.withLock { paused } }
     var duration: Double { lock.withLock { length } }
 
     init(node: AVAudioPlayerNode, capture: Capture, audible: Bool) {

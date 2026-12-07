@@ -19,6 +19,7 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
     let timelineChanged = PassthroughSubject<Void, Never>()
     @Published private(set) var tracks: GTARadioTrackList?
     private var trackLists: [String: GTARadioTrackList] = [:]
+    private var recentPositions: [String: (position: Double, leftAt: ContinuousClock.Instant)] = [:]
     private var preparedView: GTARadioYouTubeWebView?
     private var preparation: Task<Void, Never>?
     private lazy var dataStore = WKWebsiteDataStore.nonPersistent()
@@ -115,7 +116,9 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
         panel.playing = canPauseFromMiniPlayer
         panel.setOpacity(expanded: miniPlayerOpacity, stowed: miniPlayerStowedOpacity)
         panel.present(on: screen, compact: !panel.isVisible && !prefersExpandedMiniPlayer)
-        view?.move(to: panel.videoHost, resumeIfInterrupted: !userPaused)
+        if let view, view.superview !== panel.videoHost {
+            view.move(to: panel.videoHost, resumeIfInterrupted: !userPaused)
+        }
     }
 
     func attachToOverlay(_ host: NSView, web: GTARadioYouTubeWebView) {
@@ -162,6 +165,15 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
         return GTARadioYouTubeWebView(frame: .zero, configuration: configuration)
     }
 
+    func trackList(named name: String?) -> GTARadioTrackList? {
+        guard let name else { return nil }
+        if trackLists[name] == nil,
+           let url = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "GTARadio") {
+            trackLists[name] = try? GTARadioTrackList(url: url)
+        }
+        return trackLists[name]
+    }
+
     func start(_ source: GTARadioSource, acquireAudioFocus: @MainActor () -> Void) async throws {
         preparation?.cancel()
         preparation = nil
@@ -180,21 +192,21 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
             throw Failure("YouTube player could not be loaded.")
         }
 
-        if let name = source.trackList {
-            if trackLists[name] == nil,
-               let url = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "GTARadio") {
-                trackLists[name] = try? GTARadioTrackList(url: url)
-            }
-            tracks = trackLists[name]
-        }
+        tracks = trackList(named: source.trackList)
+        let now = ContinuousClock.now
+        recentPositions = recentPositions.filter { $0.value.leftAt.duration(to: now) < .seconds(240) }
+        let resumePosition = recentPositions[id].map { String($0.position) } ?? "null"
 
         let web = preparedView ?? makeWebView()
         preparedView = nil
         let configuration = web.configuration
         configuration.userContentController.add(self, name: "radioPlayer")
-        configuration.userContentController.addUserScript(WKUserScript(source: "window.stationVideoID = '\(id)'; window.stationInitiallyPaused = \(userPaused);",
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: "window.stationVideoID = '\(id)'; window.stationInitiallyPaused = \(userPaused); window.stationResumePosition = \(resumePosition);",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        web.videoID = id
         web.uiDelegate = self
+        web.requiresAgeVerification = source.requiresAgeVerification == true
         web.overlayOpacity = overlayOpacity
 
         try await withCheckedThrowingContinuation { continuation in
@@ -258,6 +270,9 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
     }
 
     func stop() {
+        if let id = view?.videoID, let timeline {
+            recentPositions[id] = (timeline.position, .now)
+        }
         prefersExpandedMiniPlayer = false
         let showsError = edgeStatus == .error && miniPlayer?.showEdgeErrorIfDocked() == true
         if !showsError { miniPlayer?.dismiss() }
@@ -287,11 +302,6 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
     var hasKeyboardFocus: Bool {
         guard let web = view, let responder = web.window?.firstResponder as? NSView else { return false }
         return responder.isDescendant(of: web)
-    }
-
-    func contains(_ event: NSEvent) -> Bool {
-        guard let web = view, let window = web.window, event.window === window else { return false }
-        return web.bounds.contains(web.convert(event.locationInWindow, from: nil))
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -357,7 +367,10 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
             edgeStatus = .error
             let error = switch (event, body["code"] as? Int) {
             case ("connectionError", _): Self.connectionMessage
-            case (_, 101), (_, 150): "YouTube does not allow playback in this window."
+            case (_, let code?) where code == 101 || code == 150:
+                web.requiresAgeVerification
+                    ? "YouTube requires age verification for this video and blocks embedded playback."
+                    : "YouTube blocks embedded playback for this video (error \(code))."
             case (_, 153): "YouTube could not verify this player."
             default: "This YouTube video is unavailable."
             }
@@ -420,6 +433,8 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
 
 @MainActor
 final class GTARadioYouTubeWebView: WKWebView {
+    fileprivate var videoID: String?
+    fileprivate var requiresAgeVerification = false
     private var changingHost = false
     var overlayOpacity = GTARadioYouTubePlayer.defaultOverlayOpacity {
         didSet {

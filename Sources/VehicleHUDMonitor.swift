@@ -116,6 +116,63 @@ struct VehicleHUDMonitor {
         return device
     }
 
+    struct OutputDevice: Equatable {
+        let id: AudioDeviceID
+        let name: String
+        let transport: UInt32
+        let source: UInt32
+    }
+
+    static func outputDevice(_ device: AudioDeviceID) -> OutputDevice? {
+        guard device != kAudioObjectUnknown else { return nil }
+        var name: Unmanaged<CFString>?
+        guard read(device, kAudioObjectPropertyName, into: &name),
+              let name = name?.takeRetainedValue() as String?, !name.isEmpty else { return nil }
+        var transport: UInt32 = 0
+        var source: UInt32 = 0
+        _ = read(device, kAudioDevicePropertyTransportType, into: &transport)
+        _ = read(device, kAudioDevicePropertyDataSource, scope: kAudioDevicePropertyScopeOutput, into: &source)
+        return OutputDevice(id: device, name: name, transport: transport, source: source)
+    }
+
+    static func outputDevices() -> [OutputDevice] {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var address = outputAddress(kAudioHardwarePropertyDevices)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr,
+              size > 0, size % UInt32(MemoryLayout<AudioDeviceID>.stride) == 0 else { return [] }
+        var devices = Array(repeating: AudioDeviceID(kAudioObjectUnknown),
+                            count: Int(size) / MemoryLayout<AudioDeviceID>.stride)
+        let result = devices.withUnsafeMutableBytes {
+            AudioObjectGetPropertyData(system, &address, 0, nil, &size, $0.baseAddress!)
+        }
+        guard result == noErr else { return [] }
+        return devices.prefix(Int(size) / MemoryLayout<AudioDeviceID>.stride).compactMap { device in
+            var alive: UInt32 = 0
+            var canDefault: UInt32 = 0
+            var streams = outputAddress(kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeOutput)
+            var streamBytes: UInt32 = 0
+            guard read(device, kAudioDevicePropertyDeviceIsAlive, into: &alive), alive != 0,
+                  read(device, kAudioDevicePropertyDeviceCanBeDefaultDevice,
+                       scope: kAudioDevicePropertyScopeOutput, into: &canDefault), canDefault != 0,
+                  AudioObjectGetPropertyDataSize(device, &streams, 0, nil, &streamBytes) == noErr,
+                  streamBytes > 0 else { return nil }
+            return outputDevice(device)
+        }.sorted { $0.id < $1.id }
+    }
+
+    static func setDefaultOutputDevice(_ device: AudioDeviceID) -> Bool {
+        var target = device
+        var address = outputAddress(kAudioHardwarePropertyDefaultOutputDevice)
+        return AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
+                                          0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &target) == noErr
+    }
+
+    private static func outputAddress(_ selector: AudioObjectPropertySelector,
+                                      scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    }
+
     static func output(device: AudioDeviceID) -> Output {
         guard device != kAudioObjectUnknown else { return Output() }
         var name: Unmanaged<CFString>?

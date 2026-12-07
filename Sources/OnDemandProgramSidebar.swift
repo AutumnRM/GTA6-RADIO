@@ -3,6 +3,7 @@ import SwiftUI
 
 struct OnDemandProgramSidebar: View {
     let station: GTARadioStation
+    let isActiveStation: Bool
     let player: GTARadioYouTubePlayer
     let width: CGFloat
     let height: CGFloat
@@ -11,60 +12,73 @@ struct OnDemandProgramSidebar: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expanded = false
-    @State private var hoverOpenTask: Task<Void, Never>?
+
+    private var panelAnimation: Animation {
+        if reduceMotion { return .easeInOut(duration: 0.15) }
+        return expanded
+            ? .timingCurve(0.18, 0.82, 0.28, 1, duration: 0.34)
+            : .easeIn(duration: 0.24)
+    }
 
     var body: some View {
-        ZStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 6) {
             if expanded {
-                OnDemandProgramList(station: station, player: player)
+                OnDemandProgramList(station: station, isActiveStation: isActiveStation, player: player)
+                    .id(station.id)
                     .frame(width: width, height: height)
                     .onHover(perform: onListHover)
                     .onDisappear { onListHover(false) }
-                    .padding(.leading, 44)
-                    .transition(.opacity.combined(with: .offset(x: reduceMotion ? 0 : -10)))
+                    .transition(reduceMotion ? .opacity : .modifier(
+                        active: ProgramGuideSlide(offset: height),
+                        identity: ProgramGuideSlide(offset: 0)
+                    ))
             }
 
             Button {
-                hoverOpenTask?.cancel()
                 expanded.toggle()
                 if expanded { onOpen() }
             } label: {
-                Image(systemName: "music.note.list")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(expanded ? VehicleRadioStatus.playing.color : .white)
-                    .frame(width: 30, height: 30)
-                    .background(VIRadioPanelColor.header, in: Circle())
-                    .contentShape(Circle())
+                Text("PROGRAM GUIDE")
+                    .font(.custom("BarlowCondensed-SemiBold", size: 15))
+                    .viOutlined(width: 0.9, foreground: expanded ? VehicleRadioStatus.playing.color : .white)
+                    .padding(.horizontal, 11)
+                    .frame(height: 30)
+                    .background(VIRadioPanelColor.header, in: Rectangle())
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { hovering in
-                hoverOpenTask?.cancel()
                 guard hovering, !expanded else { return }
-                hoverOpenTask = Task { @MainActor in
-                    do { try await Task.sleep(for: .milliseconds(150)) }
-                    catch { return }
-                    guard !Task.isCancelled, !expanded else { return }
-                    expanded = true
-                    onOpen()
-                }
+                expanded = true
+                onOpen()
             }
-            .padding(.leading, 6)
-            .help(expanded ? "Hide program schedule" : "Show program schedule")
-            .accessibilityLabel(expanded ? "Hide program schedule" : "Show program schedule")
+            .help(expanded ? "Hide program guide" : "Show program guide")
+            .accessibilityLabel(expanded ? "Hide program guide" : "Show program guide")
             .accessibilityIdentifier("on-demand-program-button")
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .onDisappear { hoverOpenTask?.cancel() }
-        .onExitCommand {
-            hoverOpenTask?.cancel()
-            expanded = false
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: expanded)
+        .onExitCommand { expanded = false }
+        .animation(panelAnimation, value: expanded)
+    }
+}
+
+private struct ProgramGuideSlide: ViewModifier, Animatable {
+    var offset: CGFloat
+
+    var animatableData: CGFloat {
+        get { offset }
+        set { offset = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .offset(y: offset)
+            .clipped()
     }
 }
 
 private struct OnDemandProgramList: View {
     let station: GTARadioStation
+    let isActiveStation: Bool
     @ObservedObject var player: GTARadioYouTubePlayer
     @State private var currentStart: Int?
     @State private var canSeek = false
@@ -76,7 +90,10 @@ private struct OnDemandProgramList: View {
     private let rowHeight: CGFloat = 48
     private let activeColor = Color(rgb: 0x8CFAE2)
 
-    private var tracks: [GTARadioTrack] { player.tracks?.tracks ?? [] }
+    private var tracks: [GTARadioTrack] {
+        let source = station.sources.first { $0.type == .youtube }
+        return player.trackList(named: source?.trackList)?.tracks ?? []
+    }
     private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var visibleTracks: [GTARadioTrack] {
         let term = searchText
@@ -120,14 +137,10 @@ private struct OnDemandProgramList: View {
         .font(.custom("BarlowCondensed-SemiBold", size: 14))
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
-        .overlay {
-            Rectangle()
-                .strokeBorder(.white.opacity(0.15))
-                .allowsHitTesting(false)
-        }
         .padding(.vertical, 12)
         .accessibilityIdentifier("on-demand-program-schedule")
         .onAppear { updatePlayback() }
+        .onChange(of: isActiveStation) { _, _ in updatePlayback() }
         .onReceive(player.timelineChanged) { updatePlayback() }
     }
 
@@ -158,16 +171,17 @@ private struct OnDemandProgramList: View {
         .padding(.horizontal, 15)
     }
 
+    @ViewBuilder
     private var programScrollView: some View {
-        GeometryReader { geometry in
-            let results = visibleTracks
-            if results.isEmpty {
-                Text("No matching tracks")
-                    .font(.custom("BarlowCondensed-SemiBold", size: 14))
-                    .foregroundStyle(.white.opacity(0.65))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollViewReader { scroll in
+        let results = visibleTracks
+        ScrollViewReader { scroll in
+            Group {
+                if results.isEmpty {
+                    Text("No matching tracks")
+                        .font(.custom("BarlowCondensed-SemiBold", size: 14))
+                        .foregroundStyle(.white.opacity(0.65))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
                     ScrollView(showsIndicators: false) {
                         LazyVStack(spacing: 0) {
                             ForEach(results, id: \.start) { track in
@@ -176,25 +190,25 @@ private struct OnDemandProgramList: View {
                             }
                         }
                         .padding(.horizontal, 8)
-                        .padding(.vertical, searchText.isEmpty ? max(0, (geometry.size.height - rowHeight) / 2) : 0)
-                    }
-                    .task(id: currentStart) {
-                        guard !didCenterOnPlayback, searchText.isEmpty, let currentStart else { return }
-                        scroll.scrollTo(currentStart, anchor: .center)
-                        didCenterOnPlayback = true
-                    }
-                    .onChange(of: searchText) { _, term in
-                        guard !term.isEmpty || requestedStart == nil else { return }
-                        if let start = term.isEmpty ? currentStart : results.first?.start {
-                            scroll.scrollTo(start, anchor: term.isEmpty ? .center : .top)
-                        }
-                    }
-                    .onChange(of: currentStart) { _, start in
-                        guard let start, start == requestedStart else { return }
-                        scroll.scrollTo(start, anchor: .center)
-                        requestedStart = nil
+                        .background(ProgramScrollBounds().allowsHitTesting(false))
                     }
                 }
+            }
+            .task(id: currentStart) {
+                guard !didCenterOnPlayback, searchText.isEmpty, let currentStart else { return }
+                scroll.scrollTo(currentStart, anchor: .center)
+                didCenterOnPlayback = true
+            }
+            .onChange(of: searchText) { _, term in
+                guard !term.isEmpty || requestedStart == nil else { return }
+                if let start = term.isEmpty ? currentStart ?? results.first?.start : results.first?.start {
+                    scroll.scrollTo(start, anchor: term.isEmpty && currentStart != nil ? .center : .top)
+                }
+            }
+            .onChange(of: currentStart) { _, start in
+                guard let start, start == requestedStart else { return }
+                scroll.scrollTo(start, anchor: .center)
+                requestedStart = nil
             }
         }
     }
@@ -250,13 +264,31 @@ private struct OnDemandProgramList: View {
     }
 
     private func updatePlayback() {
-        if currentStart != player.programStart { currentStart = player.programStart }
-        let available = player.timeline != nil
+        let start = isActiveStation ? player.programStart : nil
+        if currentStart != start { currentStart = start }
+        let available = isActiveStation && player.timeline != nil
         if canSeek != available { canSeek = available }
     }
 
     private func timestamp(_ seconds: Int) -> String {
         if seconds >= 3600 { return String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) }
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+private struct ProgramScrollBounds: NSViewRepresentable {
+    func makeNSView(context: Context) -> BoundsView { BoundsView() }
+    func updateNSView(_ view: BoundsView, context: Context) {}
+
+    final class BoundsView: NSView {
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            enclosingScrollView?.verticalScrollElasticity = .none
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            enclosingScrollView?.verticalScrollElasticity = .none
+        }
     }
 }

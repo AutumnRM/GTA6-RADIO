@@ -6,6 +6,22 @@
         <description>Radio Dial releases</description>
         <language>en</language>
         <item>
+            <title>2.3.7</title>
+            <pubDate>Mon, 07 Dec 2026 20:22:57 +0800</pubDate>
+            <sparkle:version>28</sparkle:version>
+            <sparkle:shortVersionString>2.3.7</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h2>Radio Dial 2.3.7</h2>
+<ul>
+  <li>Option+Q opens VI Radio at the station currently playing, including Self Radio and ON DEMAND.</li>
+  <li>The VEHICLE panel adds controls for display and keyboard brightness, Night Shift, idle sleep, screen lock, and audio output.</li>
+  <li>ON DEMAND shows album artwork in macOS Now Playing when a match is available, and uses the station logo otherwise.</li>
+  <li>Improved category switching and restored dimmed station artwork when ON DEMAND playback stops.</li>
+</ul>
+]]></description>
+            <enclosure url="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/v2.3.7/Radio-Dial-macOS.zip" length="34181429" type="application/octet-stream" sparkle:edSignature="2mGhSUcbBHQ8OmacwZRiGn6I/3sCAqbE9tTMJX0mhDFiDTKsZMzwwTOTeYAoRIa/8B2KZFO0E710p+BbntJHDA=="/>
+        </item>
+        <item>
             <title>2.3.6</title>
             <pubDate>Fri, 04 Dec 2026 16:56:17 +0800</pubDate>
             <sparkle:version>18</sparkle:version>
@@ -37,21 +53,6 @@
 </ul>
 ]]></description>
             <enclosure url="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/v2.3.5/Radio-Dial-macOS.zip" length="38596453" type="application/octet-stream" sparkle:edSignature="R2GL1E3g4RhYuQiS3UPut5XFZgiQfkuq6oeJ+BWFZPP4SBzbMKbfDZV9q8rauI6Gliv3P6u2vLEQCn4BMg0lBg=="/>
-        </item>
-        <item>
-            <title>2.3.4</title>
-            <pubDate>Thu, 03 Dec 2026 18:24:11 +0800</pubDate>
-            <sparkle:version>16</sparkle:version>
-            <sparkle:shortVersionString>2.3.4</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description><![CDATA[<h2>Radio Dial 2.3.4</h2>
-<ul>
-  <li>The ON DEMAND side handle is a frosted glass capsule with station artwork colors, a restore arrow, and a playback state icon.</li>
-  <li>With macOS system audio permission, bass and treble independently illuminate the handle. The handle keeps its station colors when capture is unavailable or Reduce Motion is on.</li>
-  <li>Optimized spectrum analysis and stopped capture when the handle is hidden. All 25 ON DEMAND logos and the three independent video opacity controls are included.</li>
-</ul>
-]]></description>
-            <enclosure url="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/v2.3.4/Radio-Dial-macOS.zip" length="38454593" type="application/octet-stream" sparkle:edSignature="0wc/Gfi5huBIRibsCIDenNewUsD9S/fSoo15lluG1tYkTgEzHaIT/ekPdNkUCHJ9JEX+G79bqPIgvJ0yca/IAg=="/>
         </item>
     </channel>
 </rss>

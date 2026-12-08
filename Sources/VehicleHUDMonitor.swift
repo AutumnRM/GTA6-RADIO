@@ -5,7 +5,7 @@ import Foundation
 import IOKit.ps
 
 struct VehicleHUDMonitor {
-    enum Fuel { case battery(Double), acPower, unavailable }
+    enum Fuel { case battery(Double, isCharging: Bool), acPower, unavailable }
     struct Output {
         var name: String?
         var volume: Double?
@@ -105,7 +105,8 @@ struct VehicleHUDMonitor {
                   info[kIOPSTypeKey] as? String == kIOPSInternalBatteryType else { continue }
             guard let current = info[kIOPSCurrentCapacityKey] as? Int,
                   let max = info[kIOPSMaxCapacityKey] as? Int, max > 0 else { return .unavailable }
-            return .battery(min(100, Swift.max(0, Double(current) * 100 / Double(max))))
+            let percentage = min(100, Swift.max(0, Double(current) * 100 / Double(max)))
+            return .battery(percentage, isCharging: info[kIOPSIsChargingKey] as? Bool == true)
         }
         return .acPower
     }

@@ -24,6 +24,21 @@ struct GTARadioTrack: Decodable, Equatable {
     let title: String
     let artist: String
 
+    var appleMusicURL: URL? {
+        GTARadioMusicLinks.links[GTARadioMusicLinks.Key(title: title, artist: artist)]
+    }
+
+    var appleMusicSearchURL: URL? {
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        var url = URLComponents()
+        url.scheme = "https"
+        url.host = "music.apple.com"
+        url.path = "/search"
+        url.queryItems = [URLQueryItem(name: "term", value: "\(artist) \(title)")]
+        return url.url
+    }
+
     var displayTrack: Self? {
         if artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -32,6 +47,31 @@ struct GTARadioTrack: Decodable, Equatable {
         }
         return self
     }
+}
+
+private enum GTARadioMusicLinks {
+    struct Key: Hashable {
+        let title: String
+        let artist: String
+    }
+
+    private struct Entry: Decodable {
+        let title: String
+        let artist: String
+        let url: URL
+    }
+
+    static let links: [Key: URL] = {
+        guard let resource = Bundle.main.url(forResource: "apple-music-links", withExtension: "json",
+                                             subdirectory: "GTARadio"),
+              let data = try? Data(contentsOf: resource),
+              let entries = try? JSONDecoder().decode([Entry].self, from: data) else { return [:] }
+        return entries.reduce(into: [:]) { links, entry in
+            guard entry.url.scheme == "https", entry.url.host == "music.apple.com",
+                  entry.url.path.contains("/song/") || entry.url.path.contains("/album/") else { return }
+            links[Key(title: entry.title, artist: entry.artist)] = entry.url
+        }
+    }()
 }
 
 struct GTARadioTrackList {

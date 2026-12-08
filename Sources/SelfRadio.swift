@@ -19,7 +19,7 @@ import ImageIO
     private let metadata = ExternalMediaMetadata()
     private var artworkFiles: [String: URL] = [:]
     private var artworkDirectory: URL?
-    private lazy var detector = SystemAudioDetector { [weak self] event in
+    private lazy var detector = SystemAudioDetector(activityStartDelay: 0.15, activityStopDelay: 0.65) { [weak self] event in
         Task { @MainActor in self?.receive(event) }
     }
 

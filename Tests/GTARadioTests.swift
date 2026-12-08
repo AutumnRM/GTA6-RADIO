@@ -3,12 +3,14 @@ import Foundation
 @MainActor
 private final class TestAdapter: GTARadioPlaybackAdapter {
     private(set) var started: GTARadioSource.Kind?
+    private(set) var startPosition: Double?
     private(set) var pauseCount = 0
     private(set) var stopCount = 0
 
-    func start(_ source: GTARadioSource, acquireAudioFocus: @MainActor () -> Void) async throws {
+    func start(_ source: GTARadioSource, at position: Double?, acquireAudioFocus: @MainActor () -> Void) async throws {
         acquireAudioFocus()
         started = source.type
+        startPosition = position
     }
 
     func pause() { pauseCount += 1 }
@@ -249,12 +251,12 @@ struct Test {
         let adapter = TestAdapter()
         let supported = GTARadioPlaybackManager(adapters: [.youtube: adapter])
         var audioFocusRequests = 0
-        supported.requestPlayback(for: configured) { audioFocusRequests += 1 }
+        supported.requestPlayback(for: configured, at: 193) { audioFocusRequests += 1 }
         precondition(supported.state == .starting(stationID: station.id) && supported.wantsToPlay)
         for _ in 0..<100 where supported.state != .playing(stationID: station.id) {
             try await Task.sleep(for: .milliseconds(1))
         }
-        precondition(audioFocusRequests == 1 && adapter.started == .youtube)
+        precondition(audioFocusRequests == 1 && adapter.started == .youtube && adapter.startPosition == 193)
         precondition(supported.state == .playing(stationID: station.id))
         supported.requestPlayback(for: station) { preconditionFailure("Unavailable sources cannot take audio focus") }
         precondition(supported.state == .playing(stationID: station.id))

@@ -52,7 +52,7 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
     private var userPaused = false
     private enum PlayerState: Int { case ended = 0, playing, paused, buffering, cued }
     private var playerState: PlayerState?
-    private var edgeStatus: OnDemandEdgeStatus = .stopped {
+    @Published private(set) var edgeStatus: OnDemandEdgeStatus = .stopped {
         didSet { updateEdgePlayback() }
     }
     private var edgeSoundEnabled = false
@@ -174,7 +174,7 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
         return trackLists[name]
     }
 
-    func start(_ source: GTARadioSource, acquireAudioFocus: @MainActor () -> Void) async throws {
+    func start(_ source: GTARadioSource, at position: Double?, acquireAudioFocus: @MainActor () -> Void) async throws {
         preparation?.cancel()
         preparation = nil
         try Task.checkCancellation()
@@ -195,7 +195,7 @@ final class GTARadioYouTubePlayer: NSObject, ObservableObject, GTARadioPlaybackA
         tracks = trackList(named: source.trackList)
         let now = ContinuousClock.now
         recentPositions = recentPositions.filter { $0.value.leftAt.duration(to: now) < .seconds(240) }
-        let resumePosition = recentPositions[id].map { String($0.position) } ?? "null"
+        let resumePosition = (position ?? recentPositions[id]?.position).map { String($0) } ?? "null"
 
         let web = preparedView ?? makeWebView()
         preparedView = nil

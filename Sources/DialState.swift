@@ -69,6 +69,7 @@ final class DialState: ObservableObject {
     let links = ListeningLinks()
     let selfRadio = SelfRadioState()
     private var selfRadioHandoff: Task<Void, Never>?
+    @Published private(set) var waitingForVISelfRadioAudio = false
     private var selfRadioPlaybackTask: Task<Void, Never>?
     private var handingOffSelfRadio = false
     var waitingForExternalAudio: Bool { handingOffSelfRadio }
@@ -303,8 +304,14 @@ final class DialState: ObservableObject {
     private func refreshSelfRadio() {
         // The system audio detector can also hear the WebKit player. An explicit
         // SELF RADIO selection still stops ON DEMAND through play(_:).
-        guard !VIRadioController.shared.reservesOnDemandPlayback else { return }
         objectWillChange.send()
+        guard !VIRadioController.shared.reservesOnDemandPlayback else {
+            if source?.isSelfRadio == true, !handingOffSelfRadio {
+                let nextArt = selfRadio.artwork ?? Source.selfRadio.artwork
+                if art != nextArt { art = nextArt }
+            }
+            return
+        }
         if selfRadio.active, !handingOffSelfRadio, source?.isSelfRadio != true {
             guard playback == .stopped, !playbackFailed else { return }
             stop()
@@ -320,6 +327,7 @@ final class DialState: ObservableObject {
         if appleMusicURL != nil { appleMusicURL = nil }
         if matchedSong != nil { matchedSong = nil }
         if playback != nextPlayback { playback = nextPlayback }
+        if nextPlayback == .playing, waitingForVISelfRadioAudio { waitingForVISelfRadioAudio = false }
         if elapsed != 0 { elapsed = 0 }
         if length != 0 { length = 0 }
         if status != selfRadio.displayStatus { status = selfRadio.displayStatus }
@@ -410,6 +418,12 @@ final class DialState: ObservableObject {
         play(item, tuningEffect: switchingStations && tuningEffect)
     }
 
+    func playSelfRadioFromVI() {
+        let switchingFromPlayingStation = source?.isSelfRadio != true && playback == .playing
+        play(.selfRadio)
+        waitingForVISelfRadioAudio = switchingFromPlayingStation && playback != .playing
+    }
+
     func play(_ item: Source, position: Double = 0, retry: Bool = false, log: Bool = true, remainPaused: Bool = false, tuningEffect: Bool = false, externalHandoffComplete: Bool = false) {
         if !retry {
             VIRadioController.shared.stopOnDemand()
@@ -425,7 +439,10 @@ final class DialState: ObservableObject {
             selfRadioPlaybackTask = Task { [weak self] in
                 guard let self else { return }
                 let message = await selfRadio.resumeExternalAudio(defaultPlayer: prefs.selfRadioMusicApp ?? .music)
-                if !Task.isCancelled, source?.isSelfRadio == true, let message { status = message }
+                if !Task.isCancelled, source?.isSelfRadio == true, let message {
+                    waitingForVISelfRadioAudio = false
+                    status = message
+                }
             }
             return
         }
@@ -485,7 +502,7 @@ final class DialState: ObservableObject {
         audioStart = ProcessInfo.processInfo.systemUptime
         healthySince = nil
         resumedAt = nil
-        nextRecognition = Date().addingTimeInterval(25)
+        nextRecognition = Date().addingTimeInterval(8)
         lastAutomaticRecognition = .distantPast
         do {
             try audio.play(item, seek: position, profile: prefs.profile, proxy: prefs.proxy, tuningEffect: tuningEffect)
@@ -523,6 +540,7 @@ final class DialState: ObservableObject {
             return
         }
         if source?.isSelfRadio == true {
+            waitingForVISelfRadioAudio = false
             selfRadioPlaybackTask?.cancel()
             let pause = selfRadio.active
             selfRadioPlaybackTask = Task { [weak self] in
@@ -571,6 +589,7 @@ final class DialState: ObservableObject {
 
     func stop(message: String = "Stopped", failed: Bool = false) {
         playbackFailed = failed
+        if waitingForVISelfRadioAudio { waitingForVISelfRadioAudio = false }
         selfRadioPlaybackTask?.cancel(); selfRadioPlaybackTask = nil
         selfRadioHandoff?.cancel(); selfRadioHandoff = nil
         handingOffSelfRadio = false
@@ -826,17 +845,17 @@ final class DialState: ObservableObject {
             if let artwork = metadata.artwork {
                 loadTrackDetails(label, artwork: [artwork], searchCatalog: false)
             }
-            scheduleRecognition(after: 12)
+            scheduleRecognition(after: 4, cooldown: 12)
         case .promotional:
             // Station IDs can arrive between music updates.
             if trackOrigin == .recognition { return }
-            if trackOrigin == .station { scheduleRecognition(after: 3) }
+            if trackOrigin == .station { scheduleRecognition(after: 3, cooldown: 12) }
             setTrack("", origin: .none)
         }
     }
 
-    private func scheduleRecognition(after delay: TimeInterval) {
-        let soon = max(Date().addingTimeInterval(delay), lastAutomaticRecognition.addingTimeInterval(20))
+    private func scheduleRecognition(after delay: TimeInterval, cooldown: TimeInterval = 20) {
+        let soon = max(Date().addingTimeInterval(delay), lastAutomaticRecognition.addingTimeInterval(cooldown))
         nextRecognition = min(nextRecognition, soon)
     }
 
@@ -875,12 +894,21 @@ final class DialState: ObservableObject {
         trackTask = Task {
             async let match = searchCatalog ? try? Catalog.songMatch(title) : nil
             await showTrackArtwork(artwork)
-            let song = await match
+            var song = await match
+            if song == nil, searchCatalog, trackOrigin == .station, !Task.isCancelled {
+                let parts = title.components(separatedBy: " – ")
+                if parts.count == 2 {
+                    let artists = parts[0].components(separatedBy: " / ")
+                    if artists.count > 1, let leadArtist = artists.first {
+                        song = try? await Catalog.songMatch(title: parts[1], artist: leadArtist)
+                    }
+                }
+            }
             guard !Task.isCancelled else { return }
             appleMusicURL = song?.appleMusicURL
             matchedSong = song
             if trackArtworkPixels < Catalog.artworkMaxPixels {
-                await showTrackArtwork([song?.originalArtwork ?? song?.artwork])
+                await showTrackArtwork([song?.originalArtwork, song?.artwork])
             }
             if !Task.isCancelled, trackArtworkPixels < Catalog.artworkMinimumHD, trackOrigin == .station {
                 needsSongArtwork = true
@@ -923,7 +951,7 @@ final class DialState: ObservableObject {
         let file: URL
         do { file = try audio.recognitionSample() }
         catch {
-            if automatic { nextRecognition = Date().addingTimeInterval(5) }
+            if automatic { nextRecognition = Date().addingTimeInterval(trackOrigin == .station ? 5 : 2) }
             else { lyricStatus = "Play at least a few seconds of audio first." }
             return
         }
@@ -1028,7 +1056,7 @@ final class DialState: ObservableObject {
         }
         if prefs.automaticRecognition && playback == .playing && source?.isRadio == true &&
             (trackOrigin != .station || needsSongArtwork) && !finding && now >= nextRecognition {
-            nextRecognition = now.addingTimeInterval(45)
+            nextRecognition = now.addingTimeInterval(trackOrigin == .station ? 45 : 20)
             identify(automatic: true)
         }
         if source?.isSelfRadio != true, playback == .playing { links.tick(prefs: prefs) }

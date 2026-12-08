@@ -157,8 +157,11 @@ struct OnDemandTheme: View {
                         .lineLimit(1)
                 }
 
-                if let link = activeSongDetails?.link {
+                if let link = track.appleMusicURL ?? activeSongDetails?.link {
                     CoverFlowAppleMusicButton(url: link)
+                        .padding(.top, compact ? 0 : 6)
+                } else if let search = track.appleMusicSearchURL {
+                    CoverFlowAppleMusicButton(url: search, isSearch: true)
                         .padding(.top, compact ? 0 : 6)
                 }
             } else {
@@ -183,7 +186,7 @@ struct OnDemandTheme: View {
         guard !track.title.isEmpty, !artist.isEmpty,
               let song = try? await Catalog.songMatch(title: track.title, artist: artist),
               !Task.isCancelled else { return }
-        songDetails = SongDetails(key: key, link: song.appleMusicURL, cover: nil)
+        songDetails = SongDetails(key: key, link: track.appleMusicURL ?? song.appleMusicURL, cover: nil)
         if let artwork = song.originalArtwork ?? song.artwork,
            let cover = await CoverFlowArtwork.load(artwork), !Task.isCancelled, songDetails?.key == key {
             songDetails?.cover = cover

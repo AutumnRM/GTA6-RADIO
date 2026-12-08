@@ -4,7 +4,7 @@ import Foundation
 @MainActor
 protocol GTARadioPlaybackAdapter: AnyObject {
     // Acquire audio focus once the source is ready. Return after playback has started.
-    func start(_ source: GTARadioSource, acquireAudioFocus: @MainActor () -> Void) async throws
+    func start(_ source: GTARadioSource, at position: Double?, acquireAudioFocus: @MainActor () -> Void) async throws
     func pause()
     func stop()
 }
@@ -32,7 +32,7 @@ final class GTARadioPlaybackManager: ObservableObject {
         self.adapters = adapters
     }
 
-    func requestPlayback(for station: GTARadioStation, acquireAudioFocus: @escaping @MainActor () -> Void) {
+    func requestPlayback(for station: GTARadioStation, at position: Double? = nil, acquireAudioFocus: @escaping @MainActor () -> Void) {
         guard let source = station.sources.first(where: { adapters[$0.type] != nil }),
               let adapter = adapters[source.type] else {
             failure = Failure(stationID: station.id,
@@ -48,7 +48,7 @@ final class GTARadioPlaybackManager: ObservableObject {
         startTask = Task { [weak self] in
             do {
                 try Task.checkCancellation()
-                try await adapter.start(source) {
+                try await adapter.start(source, at: position) {
                     if !Task.isCancelled { acquireAudioFocus() }
                 }
                 guard !Task.isCancelled, let self, generation == session else { return }

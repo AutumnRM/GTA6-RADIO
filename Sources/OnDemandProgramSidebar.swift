@@ -8,10 +8,12 @@ struct OnDemandProgramSidebar: View {
     let width: CGFloat
     let height: CGFloat
     let onOpen: () -> Void
+    let onPlayTrack: (GTARadioTrack) -> Void
     let onListHover: (Bool) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expanded = false
+    @State private var hoverClickDeadline: ContinuousClock.Instant?
 
     private var panelAnimation: Animation {
         if reduceMotion { return .easeInOut(duration: 0.15) }
@@ -23,7 +25,7 @@ struct OnDemandProgramSidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if expanded {
-                OnDemandProgramList(station: station, isActiveStation: isActiveStation, player: player)
+                OnDemandProgramList(station: station, isActiveStation: isActiveStation, player: player, onPlayTrack: onPlayTrack)
                     .id(station.id)
                     .frame(width: width, height: height)
                     .onHover(perform: onListHover)
@@ -35,10 +37,13 @@ struct OnDemandProgramSidebar: View {
             }
 
             Button {
+                let keepOpen = expanded && hoverClickDeadline.map { ContinuousClock.now < $0 } == true
+                hoverClickDeadline = nil
+                guard !keepOpen else { return }
                 expanded.toggle()
                 if expanded { onOpen() }
             } label: {
-                Text("PROGRAM GUIDE")
+                Text("ON-AIR SCHEDULE")
                     .font(.custom("BarlowCondensed-SemiBold", size: 15))
                     .viOutlined(width: 0.9, foreground: expanded ? VehicleRadioStatus.playing.color : .white)
                     .padding(.horizontal, 11)
@@ -49,14 +54,18 @@ struct OnDemandProgramSidebar: View {
             .buttonStyle(.plain)
             .onHover { hovering in
                 guard hovering, !expanded else { return }
+                hoverClickDeadline = ContinuousClock.now.advanced(by: .milliseconds(350))
                 expanded = true
                 onOpen()
             }
-            .help(expanded ? "Hide program guide" : "Show program guide")
-            .accessibilityLabel(expanded ? "Hide program guide" : "Show program guide")
+            .help(expanded ? "Hide on-air schedule" : "Show on-air schedule")
+            .accessibilityLabel(expanded ? "Hide on-air schedule" : "Show on-air schedule")
             .accessibilityIdentifier("on-demand-program-button")
         }
-        .onExitCommand { expanded = false }
+        .onExitCommand {
+            hoverClickDeadline = nil
+            expanded = false
+        }
         .animation(panelAnimation, value: expanded)
     }
 }
@@ -80,12 +89,15 @@ private struct OnDemandProgramList: View {
     let station: GTARadioStation
     let isActiveStation: Bool
     @ObservedObject var player: GTARadioYouTubePlayer
+    let onPlayTrack: (GTARadioTrack) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var currentStart: Int?
-    @State private var canSeek = false
     @State private var didCenterOnPlayback = false
     @State private var query = ""
     @State private var requestedStart: Int?
-    @FocusState private var searchFocused: Bool
+    @State private var searchFocused = false
+
+    private var highlightStart: Int? { requestedStart ?? currentStart }
 
     private let rowHeight: CGFloat = 48
     private let activeColor = Color(rgb: 0x8CFAE2)
@@ -113,7 +125,7 @@ private struct OnDemandProgramList: View {
                     .font(.custom("BarlowCondensed-SemiBold", size: 14))
                     .foregroundStyle(VIRadioPanelColor.subtitle)
                     .lineLimit(1)
-                Text("PROGRAM SCHEDULE")
+                Text("ON-AIR SCHEDULE")
                     .font(.custom("BarlowCondensed-SemiBold", size: 21).weight(.bold))
             }
             .padding(.horizontal, 15)
@@ -123,7 +135,7 @@ private struct OnDemandProgramList: View {
 
             VStack(spacing: 10) {
                 if tracks.isEmpty {
-                    Text("No program schedule available")
+                    Text("No on-air schedule available")
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -132,7 +144,7 @@ private struct OnDemandProgramList: View {
                 }
             }
             .padding(.vertical, 10)
-            .background(VIRadioPanelColor.body)
+            .background { VIRadioPanelGlass() }
         }
         .font(.custom("BarlowCondensed-SemiBold", size: 14))
         .foregroundStyle(.white)
@@ -142,6 +154,11 @@ private struct OnDemandProgramList: View {
         .onAppear { updatePlayback() }
         .onChange(of: isActiveStation) { _, _ in updatePlayback() }
         .onReceive(player.timelineChanged) { updatePlayback() }
+        .task(id: requestedStart) {
+            guard let target = requestedStart else { return }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            if requestedStart == target { requestedStart = nil }
+        }
     }
 
     private var searchField: some View {
@@ -149,11 +166,8 @@ private struct OnDemandProgramList: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.white.opacity(0.58))
                 .accessibilityHidden(true)
-            TextField("Find a track", text: $query)
-                .textFieldStyle(.plain)
-                .autocorrectionDisabled()
-                .focused($searchFocused)
-                .accessibilityIdentifier("on-demand-program-search")
+            OnAirScheduleSearchField(text: $query, isEditing: $searchFocused)
+                .frame(maxWidth: .infinity)
 
             if !query.isEmpty {
                 Button {
@@ -189,6 +203,17 @@ private struct OnDemandProgramList: View {
                                     .id(track.start)
                             }
                         }
+                        .background(alignment: .top) {
+                            if let index = results.firstIndex(where: { $0.start == highlightStart }) {
+                                Rectangle()
+                                    .fill(VIRadioPanelColor.header)
+                                    .frame(height: rowHeight)
+                                    .offset(y: CGFloat(index) * rowHeight)
+                                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: highlightStart)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                         .padding(.horizontal, 8)
                         .background(ProgramScrollBounds().allowsHitTesting(false))
                     }
@@ -207,7 +232,9 @@ private struct OnDemandProgramList: View {
             }
             .onChange(of: currentStart) { _, start in
                 guard let start, start == requestedStart else { return }
-                scroll.scrollTo(start, anchor: .center)
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                    scroll.scrollTo(start, anchor: .center)
+                }
                 requestedStart = nil
             }
         }
@@ -215,7 +242,7 @@ private struct OnDemandProgramList: View {
 
     private func seek(to track: GTARadioTrack) {
         requestedStart = track.start == currentStart ? nil : track.start
-        player.send(.seek, position: Double(track.start))
+        onPlayTrack(track)
         query = ""
         searchFocused = false
     }
@@ -227,11 +254,21 @@ private struct OnDemandProgramList: View {
 
         return Button(action: seek) {
             HStack(spacing: 8) {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 8))
-                    .foregroundStyle(activeColor)
-                    .opacity(current ? 1 : 0)
-                    .accessibilityHidden(true)
+                Group {
+                    switch player.edgeStatus {
+                    case .loading where current, .buffering where current:
+                        VIRadioLoadingRing()
+                            .frame(width: 14, height: 14)
+                    default:
+                        Image(systemName: player.edgeStatus == .playing ? "pause.fill" : "play.fill")
+                            .font(.system(size: 11))
+                            .opacity(current && (player.edgeStatus == .playing || player.edgeStatus == .paused) ? 1 : 0)
+                    }
+                }
+                .foregroundStyle(activeColor)
+                .frame(width: 8, height: 8)
+                .offset(x: 5)
+                .accessibilityHidden(true)
                 Text(timestamp(track.start))
                     .font(.custom("BarlowCondensed-SemiBold", size: 13).monospacedDigit())
                     .foregroundStyle(current ? .white.opacity(0.84) : tone)
@@ -254,25 +291,88 @@ private struct OnDemandProgramList: View {
             }
             .padding(.horizontal, 7)
             .frame(height: rowHeight)
-            .background(VIRadioPanelColor.header.opacity(current ? 1 : 0), in: Rectangle())
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!canSeek)
-        .help(track.artist.isEmpty ? track.title : "\(track.title) — \(track.artist)")
-        .accessibilityValue(current ? "Current program" : past ? "Earlier program" : "Upcoming program")
+        .contextMenu {
+            if let url = track.appleMusicURL {
+                Link("Open in Apple Music", destination: url)
+            } else if let url = track.appleMusicSearchURL {
+                Link("Search Apple Music", destination: url)
+            }
+        }
+        .accessibilityValue(current ? currentProgramAccessibilityValue : past ? "Earlier program" : "Upcoming program")
+    }
+
+    private var currentProgramAccessibilityValue: String {
+        switch player.edgeStatus {
+        case .playing: "Current program, playing"
+        case .paused: "Current program, paused"
+        case .loading, .buffering: "Current program, loading"
+        case .stopped, .error: "Current program"
+        }
     }
 
     private func updatePlayback() {
         let start = isActiveStation ? player.programStart : nil
         if currentStart != start { currentStart = start }
-        let available = isActiveStation && player.timeline != nil
-        if canSeek != available { canSeek = available }
+
     }
 
     private func timestamp(_ seconds: Int) -> String {
         if seconds >= 3600 { return String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) }
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+private struct OnAirScheduleSearchField: NSViewRepresentable {
+    @Binding var text: String
+    @Binding var isEditing: Bool
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField(string: text)
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = NSFont(name: "BarlowCondensed-SemiBold", size: 14) ?? .systemFont(ofSize: 14)
+        field.textColor = .white
+        field.placeholderAttributedString = NSAttributedString(
+            string: "Find a track", attributes: [.foregroundColor: NSColor.white.withAlphaComponent(0.5)])
+        field.usesSingleLineMode = true
+        (field.cell as? NSTextFieldCell)?.allowedInputSourceLocales = [NSAllRomanInputSourcesLocaleIdentifier]
+        field.setAccessibilityLabel("Find a track")
+        field.setAccessibilityIdentifier("on-demand-program-search")
+        field.delegate = context.coordinator
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        context.coordinator.field = self
+        if field.stringValue != text { field.stringValue = text }
+        if !isEditing, field.currentEditor() != nil {
+            field.window?.makeFirstResponder(nil)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(field: self) }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var field: OnAirScheduleSearchField
+
+        init(field: OnAirScheduleSearchField) { self.field = field }
+
+        func controlTextDidBeginEditing(_ notification: Notification) {
+            field.isEditing = true
+        }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let control = notification.object as? NSTextField else { return }
+            field.text = control.stringValue
+        }
+
+        func controlTextDidEndEditing(_ notification: Notification) {
+            if field.isEditing { field.isEditing = false }
+        }
     }
 }
 

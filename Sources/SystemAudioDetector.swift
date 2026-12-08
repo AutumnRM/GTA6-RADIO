@@ -22,6 +22,8 @@ final class SystemAudioDetector: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private var listeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
     private var gate = SystemAudioActivityGate()
+    private let activityStartDelay: TimeInterval
+    private let activityStopDelay: TimeInterval
     private var generation = UUID()
     private var lastBuffer = ProcessInfo.processInfo.systemUptime
     private var receivedBuffers = false
@@ -31,8 +33,11 @@ final class SystemAudioDetector: @unchecked Sendable {
     private var audibleApplications = Set<String>()
     private var outputMuted = false
 
-    init(includedProcesses: [AudioObjectID]? = nil, notify: @escaping @Sendable (Event) -> Void) {
+    init(includedProcesses: [AudioObjectID]? = nil, activityStartDelay: TimeInterval = 0.25,
+         activityStopDelay: TimeInterval = 1.5, notify: @escaping @Sendable (Event) -> Void) {
         self.includedProcesses = includedProcesses; self.notify = notify
+        self.activityStartDelay = activityStartDelay
+        self.activityStopDelay = activityStopDelay
     }
 
     func setEnabled(_ value: Bool) {
@@ -175,7 +180,8 @@ final class SystemAudioDetector: @unchecked Sendable {
                             self.notify(.audioAccessVerified(true))
                         }
                         let previous = self.gate.active
-                        let active = self.gate.consume(rms: level, at: self.lastBuffer)
+                        let active = self.gate.consume(rms: level, at: self.lastBuffer,
+                                                       startDelay: self.activityStartDelay, stopDelay: self.activityStopDelay)
                         if active != previous { self.activityChanged(active) }
                     }
                 }

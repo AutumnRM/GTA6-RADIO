@@ -770,10 +770,11 @@ private struct FlowCover: View {
 
 struct CoverFlowAppleMusicButton: View {
     let url: URL
+    var isSearch = false
 
     var body: some View {
         Button { NSWorkspace.shared.open(url) } label: {
-            (Text("open in  ").fontWeight(.semibold) + Text("music").fontWeight(.black))
+            (Text(isSearch ? "search  " : "open in  ").fontWeight(.semibold) + Text("music").fontWeight(.black))
                 .font(.system(size: 12))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
@@ -783,7 +784,7 @@ struct CoverFlowAppleMusicButton: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .accessibilityLabel("Open in Apple Music")
-        .help("Open this song in Apple Music")
+        .accessibilityLabel(isSearch ? "Search Apple Music" : "Open in Apple Music")
+        .help(isSearch ? "Look up this track in Apple Music" : "Open this song in Apple Music")
     }
 }

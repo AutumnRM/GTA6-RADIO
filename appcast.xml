@@ -6,6 +6,20 @@
         <description>Radio Dial releases</description>
         <language>en</language>
         <item>
+            <title>2.3.9</title>
+            <pubDate>Tue, 08 Dec 2026 11:03:44 +0800</pubDate>
+            <sparkle:version>31</sparkle:version>
+            <sparkle:shortVersionString>2.3.9</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<ul>
+  <li>ON-AIR SCHEDULE can start an ON DEMAND station at the selected track, and now shows playback status beside the highlighted song.</li>
+  <li>The vehicle HUD adds trip time and caffeine status. Selecting AUDIO OUTPUT brings up the Sound System page.</li>
+  <li>Improves live station artwork matching, automatic song recognition timing, and VI RADIO tuning feedback.</li>
+</ul>
+]]></description>
+            <enclosure url="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/v2.3.9/Radio-Dial-macOS.zip" length="34287265" type="application/octet-stream" sparkle:edSignature="d1TPRQAaz4j5xU/gj5qTc/zP1lLGptALaP0z+DRppz6TevvEl1V1fHfkp3FuOzNr8OCgXOOh4/jH1BG6JIEgBA=="/>
+        </item>
+        <item>
             <title>2.3.7</title>
             <pubDate>Mon, 07 Dec 2026 20:22:57 +0800</pubDate>
             <sparkle:version>28</sparkle:version>
@@ -36,23 +50,6 @@
 </ul>
 ]]></description>
             <enclosure url="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/v2.3.6/Radio-Dial-macOS.zip" length="38595276" type="application/octet-stream" sparkle:edSignature="4pz2v8pMU3yBeKUP7mGmWoWU3Fhg6TJhmd3PiRTV9k/5gAfDeciUztll8xNbD0N0e7emaZLWQ+dTPa+icRDhBg=="/>
-        </item>
-        <item>
-            <title>2.3.5</title>
-            <pubDate>Fri, 04 Dec 2026 11:19:22 +0800</pubDate>
-            <sparkle:version>17</sparkle:version>
-            <sparkle:shortVersionString>2.3.5</sparkle:shortVersionString>
-            <sparkle:criticalUpdate/>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description><![CDATA[<h2>Radio Dial 2.3.5</h2>
-<ul>
-  <li>Hover at the right edge of the On Demand player to open the station’s program schedule. Search by title or artist, then select a track to jump to its timestamp.</li>
-  <li>VI Radio station cards now slide together as a row. The station position indicator animates with them.</li>
-  <li>Reduced repeated work during playback and station changes by sharing chapter lookup results, combining history writes, and scanning for external audio sources when sound is detected.</li>
-  <li>Updated the VI Radio selection sound and refreshed the Settings layout.</li>
-</ul>
-]]></description>
-            <enclosure url="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/download/v2.3.5/Radio-Dial-macOS.zip" length="38596453" type="application/octet-stream" sparkle:edSignature="R2GL1E3g4RhYuQiS3UPut5XFZgiQfkuq6oeJ+BWFZPP4SBzbMKbfDZV9q8rauI6Gliv3P6u2vLEQCn4BMg0lBg=="/>
         </item>
     </channel>
 </rss>

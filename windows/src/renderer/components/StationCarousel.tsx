@@ -118,8 +118,8 @@ export const StationCarousel: React.FC<StationCarouselProps> = ({
               position: 'relative',
               width: carouselWidth,
               height: cardSize + 14,
-              filter: stripDesaturated ? 'grayscale(0.58) brightness(0.64)' : 'none',
-              transition: 'filter 240ms ease'
+              opacity: stripDesaturated ? 0.45 : 1,
+              transition: 'opacity 220ms ease'
             }}
           >
             {slots.map((slotPos) => {

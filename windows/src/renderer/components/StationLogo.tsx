@@ -1,10 +1,10 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { getStationTheme } from '../../shared/stationThemes'
 
 interface StationLogoProps {
   id: string
   name: string
-  era?: 'gta6' | 'gta5'
+  era?: 'gta6' | 'gta5' | 'custom'
   logoUrl?: string
   size: number
 }
@@ -12,6 +12,9 @@ interface StationLogoProps {
 export const StationLogo: React.FC<StationLogoProps> = React.memo(
   ({ id, name, era, logoUrl, size }) => {
     const [failed, setFailed] = useState(false)
+    useEffect(() => {
+      setFailed(false)
+    }, [logoUrl])
     const theme = getStationTheme(id)
 
     if (logoUrl && !failed) {

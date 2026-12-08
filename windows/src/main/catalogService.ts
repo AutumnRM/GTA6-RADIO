@@ -3,7 +3,12 @@ import path from 'path'
 import { app } from 'electron'
 import { GTA5_CLASSIC_STATIONS, GTA6_BILIBILI_SOURCES } from '../shared/bilibiliCatalog'
 import { estimateStationDuration, extractYouTubeVideoId } from '../shared/radioClock'
-import type { GTARadioStation, GTARadioStationSource, GTARadioTrack } from '../shared/types'
+import type {
+  CustomRadioStationItem,
+  GTARadioStation,
+  GTARadioStationSource,
+  GTARadioTrack
+} from '../shared/types'
 
 interface RawStation {
   id: string
@@ -31,6 +36,17 @@ export function resolveResourcePath(...segments: string[]): string {
   return candidates[0]
 }
 
+export function getCustomLogosDir(): string {
+  return path.join(app.getPath('userData'), 'custom-logos')
+}
+
+export function resolveCustomLogoFile(logoFilename?: string): string | null {
+  if (!logoFilename) return null
+  const safeName = path.basename(logoFilename)
+  const full = path.join(getCustomLogosDir(), safeName)
+  return fs.existsSync(full) ? full : null
+}
+
 export function resolveLogoFile(logoFilename: string, customLogoDir?: string): string | null {
   if (!logoFilename) return null
   const safeName = path.basename(logoFilename)
@@ -49,7 +65,8 @@ export function resolveLogoFile(logoFilename: string, customLogoDir?: string): s
 
 export function loadGTARadioCatalog(
   customLogoDir?: string,
-  includeGTA5Classics = true
+  includeGTA5Classics = true,
+  customStations: CustomRadioStationItem[] = []
 ): GTARadioStation[] {
   const gtaDir = resolveResourcePath('GTARadio')
   const stationsFile = path.join(gtaDir, 'stations.json')
@@ -115,6 +132,31 @@ export function loadGTARadioCatalog(
           : undefined
       })
     }
+  }
+
+  for (const item of customStations) {
+    if (!item.id || !item.bilibiliBvid) continue
+    const hasCustomLogo = Boolean(resolveCustomLogoFile(item.logoFilename))
+    stations.push({
+      id: item.id,
+      name: (item.name || '').trim() || item.bilibiliBvid,
+      era: 'custom',
+      logoFilename: item.logoFilename || '',
+      logoUrl:
+        hasCustomLogo && item.logoFilename
+          ? `vi-logo://custom/${encodeURIComponent(item.logoFilename)}`
+          : undefined,
+      bilibiliBvid: item.bilibiliBvid,
+      sources: [
+        {
+          type: 'bilibili',
+          url: `https://www.bilibili.com/video/${item.bilibiliBvid}`,
+          bvid: item.bilibiliBvid
+        }
+      ],
+      tracks: [],
+      estimatedDuration: 3600
+    })
   }
 
   return stations

@@ -465,7 +465,11 @@ export const MiniPlayerApp: React.FC = () => {
                 marginBottom: 4
               }}
             >
-              {activeStation?.era === 'gta5' ? 'GTA V · BILIBILI DASH' : 'GTA VI · BILIBILI DASH'}
+              {activeStation?.era === 'custom'
+                ? 'CUSTOM · BILIBILI DASH'
+                : activeStation?.era === 'gta5'
+                  ? 'GTA V · BILIBILI DASH'
+                  : 'GTA VI · BILIBILI DASH'}
             </div>
             <div
               className="vi-outlined-sm"

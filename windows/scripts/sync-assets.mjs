@@ -54,25 +54,35 @@ for (const iconFile of ['icon.png', 'icon.ico']) {
 }
 
 // Copy GTARadio JSONs and optional Logos directory
+const dstLogosDir = path.join(dstRes, 'GTARadio', 'Logos')
+const pubLogosDir = path.join(pubRes, 'logos')
+fs.rmSync(dstLogosDir, { recursive: true, force: true })
+fs.rmSync(pubLogosDir, { recursive: true, force: true })
+
 copyDir(path.join(srcRes, 'GTARadio'), path.join(dstRes, 'GTARadio'))
-copyDir(path.join(srcRes, 'GTARadio', 'Logos'), path.join(pubRes, 'logos'))
 
-// Also support RADIO_DIAL_GTA_LOGO_DIR env var or local windows/logos folder
-const extraLogoDirs = [
-  process.env.RADIO_DIAL_GTA_LOGO_DIR,
-  path.join(winRoot, 'logos')
-].filter(Boolean)
+const skipLogos = process.env.RADIO_DIAL_SKIP_LOGOS === '1'
+if (!skipLogos) {
+  copyDir(path.join(srcRes, 'GTARadio', 'Logos'), pubLogosDir)
 
-for (const dir of extraLogoDirs) {
-  if (fs.existsSync(dir)) {
-    copyDir(dir, path.join(dstRes, 'GTARadio', 'Logos'))
-    copyDir(dir, path.join(pubRes, 'logos'))
+  // Also support RADIO_DIAL_GTA_LOGO_DIR env var or local windows/logos folder
+  const extraLogoDirs = [
+    process.env.RADIO_DIAL_GTA_LOGO_DIR,
+    path.join(winRoot, 'logos')
+  ].filter(Boolean)
+
+  for (const dir of extraLogoDirs) {
+    if (fs.existsSync(dir)) {
+      copyDir(dir, dstLogosDir)
+      copyDir(dir, pubLogosDir)
+    }
   }
 }
 
-const logoDir = path.join(dstRes, 'GTARadio', 'Logos')
-const logoCount = fs.existsSync(logoDir)
-  ? fs.readdirSync(logoDir).filter((f) => /\.(png|webp|jpg|jpeg|svg)$/i.test(f)).length
+const logoCount = fs.existsSync(dstLogosDir)
+  ? fs.readdirSync(dstLogosDir).filter((f) => /\.(png|webp|jpg|jpeg|svg)$/i.test(f)).length
   : 0
 
-console.log(`[sync-assets] Synced shared resources and ${logoCount} GTA6 station logo(s).`)
+console.log(
+  `[sync-assets] Synced shared resources and ${logoCount} station logo(s)${skipLogos ? ' (clean public build, logos excluded)' : ''}.`
+)

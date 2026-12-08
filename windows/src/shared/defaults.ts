@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   launchToTray: false,
   favorites: ['flash-fm', 'vice-city-fm', 'emotion-98-3', 'v-rock'],
   hiddenStations: [],
+  customStations: [],
   quickApps: [],
   appleMusicPlaylists: [],
   autoSwitchOnAppleMusic: true,

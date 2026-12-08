@@ -6,6 +6,16 @@ export interface BilibiliStationEntry {
 }
 
 /**
+ * Extract a valid Bilibili BV ID (e.g. "BV1EtyRzUEEy") from either a bare BV string
+ * or a full bilibili.com video URL. Returns null if not found.
+ */
+export function extractBilibiliBvid(raw: string): string | null {
+  if (!raw) return null
+  const match = raw.trim().match(/\b(BV[0-9A-Za-z]{10,})\b/)
+  return match ? match[1] : null
+}
+
+/**
  * Verified 1:1 Full Radio Station (with DJ commentary & commercials) Bilibili mirrors
  * from UP主 黎明杀机_沐色吖 — durations match Resources/GTARadio/*-tracks.json to the second.
  */

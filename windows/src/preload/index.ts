@@ -34,6 +34,8 @@ export interface VIRadioAPI {
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>
   pickExecutable: () => Promise<QuickAppItem | null>
   pickLogoDirectory: () => Promise<string | null>
+  pickStationImage: () => Promise<{ logoFilename: string; previewUrl: string } | null>
+  resolveBilibiliMeta: (raw: string) => Promise<{ bvid: string; title: string } | null>
   resolveAppleMusicPlaylist: (url: string) => Promise<AppleMusicPlaylistItem | null>
   reportYouTubeEvent: (event: {
     type: 'ready' | 'playing' | 'paused' | 'buffering' | 'time' | 'error'
@@ -103,6 +105,8 @@ const api: VIRadioAPI = {
   updateSettings: (patch) => ipcRenderer.invoke('vi:update-settings', patch),
   pickExecutable: () => ipcRenderer.invoke('vi:pick-executable'),
   pickLogoDirectory: () => ipcRenderer.invoke('vi:pick-logo-dir'),
+  pickStationImage: () => ipcRenderer.invoke('vi:pick-station-image'),
+  resolveBilibiliMeta: (raw) => ipcRenderer.invoke('vi:resolve-bili-meta', raw),
   resolveAppleMusicPlaylist: (url) => ipcRenderer.invoke('vi:resolve-apple-playlist', url),
   reportYouTubeEvent: (event) => ipcRenderer.send('vi:yt-event', event),
   onAudioCommand: (cb) => {

@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { GTA5_CLASSIC_STATIONS, GTA6_BILIBILI_SOURCES } from '../src/shared/bilibiliCatalog'
+import {
+  extractBilibiliBvid,
+  GTA5_CLASSIC_STATIONS,
+  GTA6_BILIBILI_SOURCES
+} from '../src/shared/bilibiliCatalog'
 
 describe('bilibiliCatalog', () => {
+  it('extracts valid BV IDs from bare IDs and full Bilibili URLs', () => {
+    expect(extractBilibiliBvid('BV1EtyRzUEEy')).toBe('BV1EtyRzUEEy')
+    expect(
+      extractBilibiliBvid('https://www.bilibili.com/video/BV1uu4y1w7F9/?spm_id_from=333.999')
+    ).toBe('BV1uu4y1w7F9')
+    expect(extractBilibiliBvid('  https://m.bilibili.com/video/BV1wu411r7H8  ')).toBe(
+      'BV1wu411r7H8'
+    )
+    expect(extractBilibiliBvid('not-a-bvid')).toBeNull()
+    expect(extractBilibiliBvid('')).toBeNull()
+  })
+
   it('provides valid Bilibili BV sources for all 25 GTA6 stations', () => {
     const entries = Object.entries(GTA6_BILIBILI_SOURCES)
     expect(entries.length).toBe(25)

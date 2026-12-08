@@ -5,6 +5,7 @@ import {
   Eye,
   EyeOff,
   FolderOpen,
+  ImagePlus,
   Keyboard,
   Music2,
   Pause,
@@ -15,8 +16,10 @@ import {
   Sliders,
   Square,
   Star,
-  Trash2
+  Trash2,
+  X
 } from 'lucide-react'
+import { extractBilibiliBvid } from '../../shared/bilibiliCatalog'
 import type { AppSettings, HotkeyBinding, OverlayStateSnapshot } from '../../shared/types'
 import { StationLogo } from './StationLogo'
 
@@ -53,6 +56,14 @@ export const SettingsApp: React.FC = () => {
   const [addingPlaylist, setAddingPlaylist] = useState(false)
   const [playlistError, setPlaylistError] = useState('')
   const [stationSearch, setStationSearch] = useState('')
+  const [customBvidInput, setCustomBvidInput] = useState('')
+  const [customNameInput, setCustomNameInput] = useState('')
+  const [customPickedLogo, setCustomPickedLogo] = useState<{
+    logoFilename: string
+    previewUrl: string
+  } | null>(null)
+  const [addingCustomStation, setAddingCustomStation] = useState(false)
+  const [customStationError, setCustomStationError] = useState('')
 
   useEffect(() => {
     window.viRadio.getState().then((s) => setSnapshot(s))
@@ -121,6 +132,59 @@ export const SettingsApp: React.FC = () => {
     const picked = await window.viRadio.pickExecutable()
     if (!picked) return
     patch({ quickApps: [...s.quickApps, picked] })
+  }
+
+  const handlePickCustomLogo = async () => {
+    const picked = await window.viRadio.pickStationImage()
+    if (picked) setCustomPickedLogo(picked)
+  }
+
+  const handleAddCustomStation = async () => {
+    setCustomStationError('')
+    const bvid = extractBilibiliBvid(customBvidInput)
+    if (!bvid) {
+      setCustomStationError('请输入有效的 B 站 BV 号或视频链接（例如 BV1EtyRzUEEy）')
+      return
+    }
+    setAddingCustomStation(true)
+    try {
+      let name = customNameInput.trim()
+      if (!name) {
+        const meta = await window.viRadio.resolveBilibiliMeta(bvid)
+        name = meta?.title || bvid
+      }
+      const nextItem = {
+        id: `custom-${Date.now()}`,
+        name,
+        bilibiliBvid: bvid,
+        logoFilename: customPickedLogo?.logoFilename
+      }
+      patch({ customStations: [...(s.customStations ?? []), nextItem] })
+      setCustomBvidInput('')
+      setCustomNameInput('')
+      setCustomPickedLogo(null)
+    } finally {
+      setAddingCustomStation(false)
+    }
+  }
+
+  const handleChangeCustomLogo = async (stationId: string) => {
+    const picked = await window.viRadio.pickStationImage()
+    if (!picked) return
+    const list = s.customStations ?? []
+    patch({
+      customStations: list.map((item) =>
+        item.id === stationId ? { ...item, logoFilename: picked.logoFilename } : item
+      )
+    })
+  }
+
+  const handleDeleteCustomStation = (stationId: string) => {
+    patch({
+      customStations: (s.customStations ?? []).filter((item) => item.id !== stationId),
+      favorites: s.favorites.filter((id) => id !== stationId),
+      hiddenStations: (s.hiddenStations ?? []).filter((id) => id !== stationId)
+    })
   }
 
   const cardStyle: React.CSSProperties = {
@@ -703,6 +767,113 @@ export const SettingsApp: React.FC = () => {
               </div>
             </div>
 
+            {/* Add Custom Bilibili Station card */}
+            <div style={cardStyle}>
+              <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>
+                添加自定义电台（B 站 BV 号 + 自定义电台图片）
+              </div>
+              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.56)', marginBottom: 12 }}>
+                粘贴任意 B 站 BV 号或视频链接并选择喜欢的台标图片，即可将自己的歌单/电台直接加入 HUD 轮盘。
+              </div>
+              <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                <div style={{ position: 'relative', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => void handlePickCustomLogo()}
+                    title="点击选择自定义电台封面图片（PNG / JPG / WebP / SVG）"
+                    style={{
+                      width: 86,
+                      height: 86,
+                      borderRadius: 10,
+                      border: customPickedLogo
+                        ? '1px solid rgba(140,250,226,0.55)'
+                        : '1.5px dashed rgba(255,255,255,0.24)',
+                      background: '#10121a',
+                      color: 'rgba(255,255,255,0.72)',
+                      cursor: 'pointer',
+                      overflow: 'hidden',
+                      padding: 0,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 4
+                    }}
+                  >
+                    {customPickedLogo ? (
+                      <img
+                        src={customPickedLogo.previewUrl}
+                        alt="自定义台标预览"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <>
+                        <ImagePlus size={20} color="#8CFAE2" />
+                        <span style={{ fontSize: 11, fontWeight: 600 }}>选择图片</span>
+                      </>
+                    )}
+                  </button>
+                  {customPickedLogo && (
+                    <button
+                      type="button"
+                      title="清除所选图片"
+                      onClick={() => setCustomPickedLogo(null)}
+                      style={{
+                        position: 'absolute',
+                        top: -6,
+                        right: -6,
+                        width: 20,
+                        height: 20,
+                        borderRadius: '50%',
+                        border: '1px solid rgba(255,255,255,0.3)',
+                        background: '#181a24',
+                        color: '#fff',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: 0
+                      }}
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+
+                <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <input
+                    style={inputStyle}
+                    placeholder="输入 B 站 BV 号或完整视频链接，例如 BV1EtyRzUEEy 或 https://www.bilibili.com/video/BV..."
+                    value={customBvidInput}
+                    onChange={(e) => {
+                      setCustomBvidInput(e.target.value)
+                      if (customStationError) setCustomStationError('')
+                    }}
+                  />
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <input
+                      style={{ ...inputStyle, flex: 1, minWidth: 180 }}
+                      placeholder="自定义电台名称（留空则自动获取 B 站视频标题）"
+                      value={customNameInput}
+                      onChange={(e) => setCustomNameInput(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      style={primaryBtn}
+                      disabled={addingCustomStation}
+                      onClick={() => void handleAddCustomStation()}
+                    >
+                      <Plus size={15} />
+                      {addingCustomStation ? '获取中...' : '添加自定义电台'}
+                    </button>
+                  </div>
+                  {customStationError && (
+                    <div style={{ fontSize: 12, color: '#F16B6B' }}>{customStationError}</div>
+                  )}
+                </div>
+              </div>
+            </div>
+
             {/* Filter & bulk visibility actions */}
             <div
               style={{
@@ -829,6 +1000,26 @@ export const SettingsApp: React.FC = () => {
                         </span>
                       )}
 
+                      {st.era === 'custom' && (
+                        <span
+                          style={{
+                            position: 'absolute',
+                            top: 8,
+                            left: 8,
+                            padding: '1px 6px',
+                            borderRadius: 4,
+                            background: 'rgba(255, 118, 184, 0.2)',
+                            border: '1px solid rgba(255, 118, 184, 0.5)',
+                            color: '#FF9FD0',
+                            fontSize: 10,
+                            fontWeight: 700,
+                            zIndex: 2
+                          }}
+                        >
+                          自定义
+                        </span>
+                      )}
+
                       {/* Visibility toggle pill in top-right */}
                       <button
                         type="button"
@@ -910,6 +1101,26 @@ export const SettingsApp: React.FC = () => {
                         >
                           <Play size={13} />
                         </button>
+                        {st.era === 'custom' && (
+                          <>
+                            <button
+                              type="button"
+                              style={{ ...ghostBtn, padding: '7px 8px' }}
+                              title="更换自定义封面图片"
+                              onClick={() => void handleChangeCustomLogo(st.id)}
+                            >
+                              <ImagePlus size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              style={{ ...ghostBtn, padding: '7px 8px', color: '#F16B6B' }}
+                              title="删除此自定义电台"
+                              onClick={() => handleDeleteCustomStation(st.id)}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   )

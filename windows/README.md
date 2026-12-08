@@ -4,6 +4,12 @@
   <p>GTA VI 风格 Windows 全屏桌面电台 HUD、Bilibili DASH 纯音频直连广播、系统硬件遥测面板与 Apple Music 原生接管</p>
 </div>
 
+> **⚠️ 法律与免责声明（Legal Disclaimer）**  
+> - 本项目仅用于**个人桌面 HUD 交互学习与技术研究**，严禁任何形式的商业用途（包括但不限于售卖、收费解锁、广告变现等）。  
+> - **本仓库源码及公开 Release 安装包均不包含任何游戏本体文件、音视频文件或第三方版权台标图片**；如需使用自定义台标，请在控制中心「自定义台标目录」或自定义电台功能中自行指定本地图片。  
+> - 本项目为独立非官方开源项目，与 **Rockstar Games / Take-Two Interactive、Bilibili（哔哩哔哩）、YouTube、Apple** 均无任何官方关联或背书，所涉名称、商标与视听内容版权均归原权利人所有。  
+> - 请遵守各平台《用户协议》及相关法律法规，禁止将本项目用于绕过会员/付费/DRM 保护或批量抓取。如涉及权利或合规问题，请通过 GitHub Issues 反馈，将第一时间配合处理或移除。
+
 > **Upstream & License Attribution**  
 > 本项目是基于 [rogeryeoh49-bot/Radio-DIAL](https://github.com/rogeryeoh49-bot/Radio-DIAL)（macOS, MIT License, Copyright © 2026 Roger Yeoh）深度移植并重构的 Windows 版本。详见根目录 [LICENSE](../LICENSE)。
 
@@ -15,7 +21,7 @@
 - **三档分类纵轨（`↑ / ↓`）**：
   - **上档 `VEHICLE`**：5 项 Windows 控车动作（亮度、夜间模式、防休眠、锁屏、切换音频输出）+ 可自由添加任意 `.exe/.lnk` 应用快捷开关。
   - **中档 `RADIO`**：
-    - 内置 **25 个 GTA6 完整 DJ 解说广播电台** + 可选开启 **3 个 GTA5 经典电台**（Radio Mirror Park / Non-Stop-Pop FM / West Coast Classics）。
+    - 内置 **25 个 GTA6 完整 DJ 解说广播电台** + 可选开启 **3 个 GTA5 经典电台**（Radio Mirror Park / Non-Stop-Pop FM / West Coast Classics）+ **自定义 B 站 BV 电台**（支持在设置页直接输入任意 BV 号/链接并选择自定义电台封面图片）。
     - 默认采用 **Bilibili DASH 纯音频流（`audio/mp4`）直连播放**，支持签名过期无感自动续签与多 CDN 回退；保留 YouTube 原版源自由切换。
     - 左下角可搜索 **Program Guide 节目单**（按歌名/艺人过滤并点击跳转时间点），可选 16:9 悬浮迷你播放器 / 屏幕边缘动态频谱把手。
   - **下档 `APPLE MUSIC`**：通过 Windows WinRT SMTC 接管本机 Microsoft Store 官方 Apple Music，实时同步专辑封面与曲目，支持自定义歌单磁贴，并与 GTA 电台自动互斥防叠音。

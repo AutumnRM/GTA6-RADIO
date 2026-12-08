@@ -11,6 +11,15 @@
 
 ---
 
+> **⚠️ Legal Disclaimer & Non-Commercial Notice**  
+> - **For personal learning, research, and non-commercial use only.** Commercial use, resale, paid access, or ad monetization is strictly prohibited.  
+> - **No game files, copyrighted audio/video files, or third-party station logos are hosted in this repository or bundled in public releases.** You may supply your own local logo directory and custom station images inside the Control Center.  
+> - This is an independent, unofficial fan-built desktop HUD project and is **not affiliated with, endorsed by, or sponsored by Rockstar Games / Take-Two Interactive, Bilibili, YouTube, or Apple Inc.** All trademarks, brand names, and third-party media belong to their respective owners.  
+> - Audio playback relies on user-initiated playback from third-party public web sources (and your own local Apple Music client). Please comply with each platform's Terms of Service and do not use this software to bypass DRM, VIP/paywall restrictions, or perform automated scraping.  
+> - If you are a rights holder and believe any metadata or link infringes your rights, please open an [Issue](https://github.com/AutumnRM/GTA6-RADIO/issues) and it will be removed promptly.
+
+---
+
 ## Credits & Upstream Reference
 
 This project is a **Windows port and GTA VI HUD edition** inspired by and built upon the original macOS project:
@@ -26,9 +35,10 @@ The original upstream macOS sources and shared assets remain intact in this repo
 
 - **Hold-Alt Full-Screen GTA VI HUD (`Alt + Q`)**: Global low-level Win32 keyboard hook (`hotkey-helper.cs`) lets you hold `Alt`, browse with `←/→` (stations/items), `↑/↓` (categories), `Space` (HUD pages), `Enter` (play/pause/activate), `D` (cycle audio output), `F` (favorite), and release `Alt` to dismiss—without stealing focus from full-screen apps or games.
 - **Optical Bokeh + Macro-Edge Chromatic Aberration**: Custom 2-pass WebGL shader capturing the active monitor via Win32 GDI+ (`windows-bridge.cs`) for smooth GTA VI–style defocus with clean text legibility.
-- **25 GTA VI Stations + 3 Optional GTA V Classics**:
+- **25 GTA VI Stations + 3 Optional GTA V Classics + Custom Bilibili Stations**:
   - Default **Bilibili DASH pure audio (`audio/mp4`)** direct streaming of full DJ-hosted broadcasts (with automatic signed-URL refresh and CDN failover), plus optional **YouTube** original source switching.
   - Optional GTA V Classics toggle: *Radio Mirror Park*, *Non-Stop-Pop FM*, and *West Coast Classics*.
+  - **Custom Stations**: Add any custom station directly in the Control Center by pasting a Bilibili BV ID / video link and selecting your own station cover image (auto-fetches video title if left blank).
   - Searchable bottom-left **Program Guide** with track-level jump and live broadcast clock sync.
 - **3-Tier Left Rail**:
   - `VEHICLE`: Native Windows controls (Brightness, Night Light, Caffeine, Lock PC, Audio Output) + custom `.exe/.lnk` quick-launch apps.

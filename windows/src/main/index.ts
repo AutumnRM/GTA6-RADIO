@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { app, dialog, ipcMain, Menu, nativeImage, protocol, session, Tray } from 'electron'
+import { extractBilibiliBvid } from '../shared/bilibiliCatalog'
 import { createInitialVehicleStates } from '../shared/defaults'
 import {
   computeBroadcastPosition,
@@ -24,7 +25,13 @@ import type {
 } from '../shared/types'
 import { fetchAppleMusicLinkMetadata } from './appleMetadata'
 import { BilibiliStreamService } from './bilibiliService'
-import { loadGTARadioCatalog, resolveLogoFile, resolveResourcePath } from './catalogService'
+import {
+  getCustomLogosDir,
+  loadGTARadioCatalog,
+  resolveCustomLogoFile,
+  resolveLogoFile,
+  resolveResourcePath
+} from './catalogService'
 import { NativeBridge } from './nativeBridge'
 import { SettingsStore } from './store'
 import { WindowManager } from './windows'
@@ -155,7 +162,11 @@ class RadioDialApp {
 
   private reloadCatalog(): void {
     const s = this.store.get()
-    this.stations = loadGTARadioCatalog(s.customLogoDir, s.includeGTA5Classics)
+    this.stations = loadGTARadioCatalog(
+      s.customLogoDir,
+      s.includeGTA5Classics,
+      s.customStations ?? []
+    )
     this.broadcastCatalog()
   }
 
@@ -200,7 +211,10 @@ class RadioDialApp {
       try {
         const url = new URL(req.url)
         const filename = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
-        const filePath = resolveLogoFile(filename, this.store.get().customLogoDir)
+        const filePath =
+          url.hostname === 'custom'
+            ? resolveCustomLogoFile(filename)
+            : resolveLogoFile(filename, this.store.get().customLogoDir)
         if (!filePath || !fs.existsSync(filePath)) {
           return new Response('Not found', { status: 404 })
         }
@@ -568,7 +582,8 @@ class RadioDialApp {
         : computeBroadcastPosition(station.id, duration)
 
     const useBilibili =
-      (station.era === 'gta5' || s.radioSource === 'bilibili') && Boolean(station.bilibiliBvid)
+      (station.era === 'gta5' || station.era === 'custom' || s.radioSource === 'bilibili') &&
+      Boolean(station.bilibiliBvid)
 
     this.playback = {
       kind: 'gtaRadio',
@@ -747,9 +762,19 @@ class RadioDialApp {
     if (
       (patch.customLogoDir !== undefined && patch.customLogoDir !== prev.customLogoDir) ||
       (patch.includeGTA5Classics !== undefined &&
-        patch.includeGTA5Classics !== prev.includeGTA5Classics)
+        patch.includeGTA5Classics !== prev.includeGTA5Classics) ||
+      patch.customStations !== undefined
     ) {
       this.reloadCatalog()
+      // If active station was deleted, stop playback cleanly
+      if (
+        this.playback.kind === 'gtaRadio' &&
+        !this.stations.some((st) => st.id === (this.playback as { stationId: string }).stationId)
+      ) {
+        this.windows.sendToAudioHost('vi:audio-cmd', { type: 'stop' })
+        this.timeline = null
+        this.playback = { kind: 'off' }
+      }
     }
     // If user switched audio source (Bilibili <-> YouTube) while a GTA6 station is active, seamlessly re-tune it
     if (
@@ -760,7 +785,7 @@ class RadioDialApp {
       const currentId = this.playback.stationId
       const currentPos = this.playback.currentTime
       const curStation = this.stations.find((st) => st.id === currentId)
-      if (curStation && curStation.era !== 'gta5') {
+      if (curStation && curStation.era !== 'gta5' && curStation.era !== 'custom') {
         void this.playGTARadio(currentId, currentPos)
       }
     }
@@ -851,6 +876,39 @@ class RadioDialApp {
       if (result.canceled || !result.filePaths[0]) return null
       return result.filePaths[0]
     })
+    ipcMain.handle(
+      'vi:pick-station-image',
+      async (): Promise<{ logoFilename: string; previewUrl: string } | null> => {
+        const result = await dialog.showOpenDialog({
+          title: '选择自定义电台封面图片',
+          properties: ['openFile'],
+          filters: [
+            { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'] },
+            { name: 'All Files', extensions: ['*'] }
+          ]
+        })
+        if (result.canceled || !result.filePaths[0]) return null
+        const srcPath = result.filePaths[0]
+        const ext = (path.extname(srcPath) || '.png').toLowerCase()
+        const logoFilename = `${crypto.randomUUID()}${ext}`
+        const dir = getCustomLogosDir()
+        fs.mkdirSync(dir, { recursive: true })
+        fs.copyFileSync(srcPath, path.join(dir, logoFilename))
+        return {
+          logoFilename,
+          previewUrl: `vi-logo://custom/${encodeURIComponent(logoFilename)}`
+        }
+      }
+    )
+    ipcMain.handle(
+      'vi:resolve-bili-meta',
+      async (_e, rawInput: string): Promise<{ bvid: string; title: string } | null> => {
+        const bvid = extractBilibiliBvid(rawInput)
+        if (!bvid) return null
+        const title = (await this.bilibili.fetchVideoTitle(bvid)) || bvid
+        return { bvid, title }
+      }
+    )
     ipcMain.handle(
       'vi:resolve-apple-playlist',
       async (_e, rawUrl: string): Promise<AppleMusicPlaylistItem | null> => {

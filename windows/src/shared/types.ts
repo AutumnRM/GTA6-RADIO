@@ -50,10 +50,17 @@ export interface GTARadioStationSource {
   trackList?: string
 }
 
+export interface CustomRadioStationItem {
+  id: string
+  name: string
+  bilibiliBvid: string
+  logoFilename?: string
+}
+
 export interface GTARadioStation {
   id: string
   name: string
-  era?: 'gta6' | 'gta5'
+  era?: 'gta6' | 'gta5' | 'custom'
   logoFilename: string
   logoUrl?: string
   bilibiliBvid?: string
@@ -147,6 +154,7 @@ export interface AppSettings {
   launchToTray: boolean
   favorites: string[]
   hiddenStations: string[]
+  customStations: CustomRadioStationItem[]
   quickApps: QuickAppItem[]
   appleMusicPlaylists: AppleMusicPlaylistItem[]
   autoSwitchOnAppleMusic: boolean

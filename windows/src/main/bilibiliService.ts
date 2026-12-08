@@ -140,6 +140,35 @@ export class BilibiliStreamService {
     return resolved
   }
 
+  async fetchVideoTitle(bvid: string): Promise<string | null> {
+    try {
+      const cookie = await this.ensureCookie()
+      const res = await fetch(
+        `https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(bvid)}`,
+        {
+          headers: {
+            'User-Agent': BILI_UA,
+            Referer: 'https://www.bilibili.com/',
+            Cookie: cookie
+          }
+        }
+      )
+      const json = (await res.json()) as {
+        code: number
+        data?: { title?: string; cid?: number; duration?: number }
+      }
+      if (json.code === 0 && json.data?.title) {
+        if (json.data.cid) {
+          this.cidCache.set(bvid, { cid: json.data.cid, duration: json.data.duration || 3600 })
+        }
+        return json.data.title.trim()
+      }
+    } catch {
+      // ignore network error
+    }
+    return null
+  }
+
   invalidate(bvid: string): void {
     this.streamCache.delete(bvid)
   }

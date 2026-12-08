@@ -1,97 +1,70 @@
 <div align="center">
-  <img src="https://readme-typing-svg.demolab.com/?font=VT323&size=70&duration=5000&pause=8000&color=39FF14&background=000000&center=true&vCenter=true&width=1000&height=80&lines=BEST+RADIO+player+on+macOS" />
+  <img src="windows/assets/icon.png" width="128" height="128" alt="Radio DIAL VI Logo" />
+  <h1>GTA6-RADIO (Radio DIAL VI for Windows)</h1>
+  <p>A GTA VI–style full-screen Windows Radio HUD, Bilibili DASH / YouTube broadcast player, real-time NVML/WASAPI telemetry HUD, and native Windows Apple Music controller.</p>
+  <p>
+    <a href="https://github.com/AutumnRM/GTA6-RADIO/releases/latest"><strong>Download Windows Release (.exe)</strong></a> ·
+    <a href="windows/README.md">中文文档 / Windows Guide</a> ·
+    <a href="https://github.com/rogeryeoh49-bot/Radio-DIAL">Upstream Project (macOS)</a>
+  </p>
 </div>
 
-<div align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></div>
+---
 
-<h1 align="center">Radio DIAL</h1>
-<p align="center">A free, open-source player for worldwide live radio, podcasts, and On Demand on macOS.</p>
-<p align="center"><a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest">Download for macOS</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="https://github.com/rogeryeoh49-bot/Radio-DIAL/releases">Releases</a></p>
+## Credits & Upstream Reference
 
-<p align="center">
-  <a href="assets/screenshots/product/01-radio-dial.webp"><img src="assets/screenshots/product/01-radio-dial.webp" width="100%" alt="Radio Dial for macOS and the VI Radio selector" /></a>
-</p>
+This project is a **Windows port and GTA VI HUD edition** inspired by and built upon the original macOS project:
 
-## Features
+- **Original Project**: [rogeryeoh49-bot/Radio-DIAL](https://github.com/rogeryeoh49-bot/Radio-DIAL) by **Roger Yeoh**
+- **License**: [MIT License](LICENSE) (original `Copyright (c) 2026 Roger Yeoh` preserved; bundled `Barlow` and `Punctum` fonts are under SIL OFL; third-party station logos are excluded from git).
 
-- **Listen:** worldwide live radio, podcasts, and On Demand.
-- **Browse:** VI Radio station switching, Cover Flow, and the FR-01 Receiver theme.
-- **Self Radio:** follow audio from other apps, with track info and artwork from Music and Spotify.
-- **Playback tools:** EQ, recording, and a sleep timer.
+The original upstream macOS sources and shared assets remain intact in this repository, while the complete Windows Electron + React + Win32/WinRT native implementation lives in [`windows/`](windows/).
 
-## Install
+---
 
-Requires macOS 14 or later on Apple silicon or Intel.
+## Highlights (Windows Edition)
 
-```sh
-curl -fsSL https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest/download/install.sh | /bin/bash
+- **Hold-Alt Full-Screen GTA VI HUD (`Alt + Q`)**: Global low-level Win32 keyboard hook (`hotkey-helper.cs`) lets you hold `Alt`, browse with `←/→` (stations/items), `↑/↓` (categories), `Space` (HUD pages), `Enter` (play/pause/activate), `D` (cycle audio output), `F` (favorite), and release `Alt` to dismiss—without stealing focus from full-screen apps or games.
+- **Optical Bokeh + Macro-Edge Chromatic Aberration**: Custom 2-pass WebGL shader capturing the active monitor via Win32 GDI+ (`windows-bridge.cs`) for smooth GTA VI–style defocus with clean text legibility.
+- **25 GTA VI Stations + 3 Optional GTA V Classics**:
+  - Default **Bilibili DASH pure audio (`audio/mp4`)** direct streaming of full DJ-hosted broadcasts (with automatic signed-URL refresh and CDN failover), plus optional **YouTube** original source switching.
+  - Optional GTA V Classics toggle: *Radio Mirror Park*, *Non-Stop-Pop FM*, and *West Coast Classics*.
+  - Searchable bottom-left **Program Guide** with track-level jump and live broadcast clock sync.
+- **3-Tier Left Rail**:
+  - `VEHICLE`: Native Windows controls (Brightness, Night Light, Caffeine, Lock PC, Audio Output) + custom `.exe/.lnk` quick-launch apps.
+  - `RADIO`: Station carousel, favorites pinning, per-station visibility toggles, and optional 16:9 Mini Player / edge spectrum handle.
+  - `APPLE MUSIC`: Native WinRT SMTC integration for the Microsoft Store Apple Music app with live cover art, mutual exclusion with GTA radio, and custom playlist tiles.
+- **3-Page Bottom-Right Vehicle HUD**:
+  - **Device Info**: Customizable brand/model, brand watermark logo (ROG, ASUS, Apple, PC), and configurable `Ownership` badge (`REGISTERED`, `REGISTERED TO ...`, `STOLEN`, `UNKNOWN`, `RENTED`, or custom).
+  - **Diagnostics**: Real-time Battery, CPU Load & Temp, NVIDIA NVML GPU Load / VRAM / Temp, and Memory.
+  - **Infotainment**: Live WASAPI audio device info, volume bump auto-switch, sample rate, radio status, and one-key output device switching.
+- **Desktop Control Center**: Full GUI settings app for audio source, per-station show/hide, hotkey recording, blur/aberration tuning, quick apps, and Apple Music playlists.
+
+---
+
+## Quick Start (Build from Source)
+
+Requires Windows 10/11 (x64), Node.js 20+, and `pnpm`.
+
+```powershell
+cd windows
+pnpm install
+npm run build
+npm start
 ```
 
-The installer puts Radio DIAL in `~/Applications` and fetches FFmpeg if needed. The ZIP is also available on [GitHub Releases](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/latest). The app is not notarized by Apple, so macOS may prompt on first launch.
+Build the Windows installer (`.exe`) and portable executable:
 
-## Quick start
+```powershell
+cd windows
+npm run package
+```
 
-1. Open Radio DIAL, search for a station, and select it to play.
-2. Right-click a station to add it to favorites.
-3. Hold **⌥Q** to open VI Radio and browse stations without leaving your current app.
+See [windows/README.md](windows/README.md) for the full Chinese documentation and keybind reference.
 
-## What’s new in v2.3.6
+## License
 
-- **On Demand schedules in VI Radio.** Click or briefly hover at the left side to open the program schedule. It stays open after you release the shortcut, and you can search by song or artist.
-- **Smoother station switching.** Fixed gaps in the artwork row during rapid switching. When no station is playing, reopening VI Radio within 30 seconds keeps the last On Demand selection.
-- **Mini-player refinements.** Improved the docked playback icon and loading indicator. The expanded mini player now defaults to full opacity, with fixed opacity values for VI Radio and docked video.
-- **Clearer selection feedback.** Raised the VI Radio station selection sound.
-
-See the [v2.3.6 release notes](https://github.com/rogeryeoh49-bot/Radio-DIAL/releases/tag/v2.3.6).
-
-## Product gallery
-
-### Tune in
-
-<p align="center">
-  <a href="assets/screenshots/product/02-fr-01-receiver.webp"><img src="assets/screenshots/product/02-fr-01-receiver.webp" width="49%" alt="FR-01 Receiver with city presets and AM/FM tuning" /></a>&thinsp;<a href="assets/screenshots/product/03-cover-flow.webp"><img src="assets/screenshots/product/03-cover-flow.webp" width="49%" alt="Cover Flow station artwork" /></a>
-</p>
-
-<p align="center">
-  <a href="assets/screenshots/product/04-on-demand.webp"><img src="assets/screenshots/product/04-on-demand.webp" width="49%" alt="On Demand player and searchable program schedule" /></a>&thinsp;<a href="assets/screenshots/product/05-stations-and-podcasts.webp"><img src="assets/screenshots/product/05-stations-and-podcasts.webp" width="49%" alt="Station favorites and podcast search" /></a>
-</p>
-
-### Make it yours
-
-<p align="center">
-  <a href="assets/screenshots/product/06-self-radio.webp"><img src="assets/screenshots/product/06-self-radio.webp" width="49%" alt="Self Radio and system audio settings" /></a>&thinsp;<a href="assets/screenshots/product/07-audio-and-mini-player.webp"><img src="assets/screenshots/product/07-audio-and-mini-player.webp" width="49%" alt="Equalizer presets and the mini player spectrum" /></a>
-</p>
-
-<p align="center">
-  <a href="assets/screenshots/product/08-recording-and-timers.webp"><img src="assets/screenshots/product/08-recording-and-timers.webp" width="100%" alt="Recording options and sleep timer" /></a>
-</p>
-
-<p align="center">
-  <a href="assets/screenshots/product/09-themes-and-settings.webp"><img src="assets/screenshots/product/09-themes-and-settings.webp" width="49%" alt="Themes, shortcuts and VI Radio settings" /></a>&thinsp;<a href="assets/screenshots/product/10-network-integrations-and-privacy.webp"><img src="assets/screenshots/product/10-network-integrations-and-privacy.webp" width="49%" alt="Network, integrations and privacy settings" /></a>
-</p>
-
-<details>
-<summary>More app screenshots</summary>
-
-<div align="center">
-  <a href="https://raw.githubusercontent.com/rogeryeoh49-bot/Radio-DIAL/main/assets/screenshots/02.jpg"><img src="assets/screenshots/02.jpg" width="52.3%" align="bottom" alt="VI radio with Self Radio in the station carousel" /></a>&thinsp;<a href="https://raw.githubusercontent.com/rogeryeoh49-bot/Radio-DIAL/main/assets/screenshots/03.jpg"><img src="assets/screenshots/03.jpg" width="47.1%" align="bottom" alt="Cover Flow with album artwork" /></a><br>
-  <a href="https://raw.githubusercontent.com/rogeryeoh49-bot/Radio-DIAL/main/assets/screenshots/04.jpg"><img src="assets/screenshots/04.jpg" width="48%" align="top" alt="FR-01 Receiver in the silver theme" /></a>&thinsp;<a href="https://raw.githubusercontent.com/rogeryeoh49-bot/Radio-DIAL/main/assets/screenshots/05.jpg"><img src="assets/screenshots/05.jpg" width="51.4%" align="top" alt="Radio DIAL station browser and visualizer" /></a>
-</div>
-
-</details>
-
-## VI Radio
-
-Hold **⌥Q** to open. Use **← / →** for stations, **↑ / ↓** for categories, and **W** for HUD pages. [VI Radio guide](docs/VI_RADIO.md)
-
-<p align="center"><a href="assets/screenshots/vi-radio-hud.webp"><img src="assets/screenshots/vi-radio-hud.webp" width="100%" alt="VI radio full-screen selector with HUD"></a></p>
-
-![VI radio keyboard controls: Option + Q opens the selector; grave, Tab and left/right arrows browse stations; W cycles HUD pages; up/down arrows switch categories.](assets/keyboard-controls.svg)
-
-## Docs and license
-
-Usage sharing defaults to on when no preference exists. Turn it off in **Settings → Privacy**. An explicit off setting carries over on upgrade. [Privacy details](docs/PRIVACY.md)
-
-[Build from source](docs/BUILD.md) · [Release process](docs/RELEASING.md) · [Self Radio implementation](SELF_RADIO.md) · [Report an issue](https://github.com/rogeryeoh49-bot/Radio-DIAL/issues)
-
-Source code is under the [MIT License](LICENSE). The bundled [Barlow](Resources/Barlow-OFL.txt) and [Punctum](Resources/Punctum-OFL.txt) fonts use the SIL OFL. Third-party media and branding retain their respective rights.
+Source code is licensed under the [MIT License](LICENSE).  
+Original macOS application & shared metadata: `Copyright (c) 2026 Roger Yeoh` ([rogeryeoh49-bot/Radio-DIAL](https://github.com/rogeryeoh49-bot/Radio-DIAL)).  
+Windows port & GTA VI HUD Edition: `Copyright (c) 2026 AutumnRM`.  
+Bundled fonts (`Barlow`, `Punctum`) are licensed under the SIL Open Font License (OFL). Third-party media and branding belong to their respective owners.

@@ -1,0 +1,253 @@
+@font-face {
+  font-family: 'BarlowCondensed';
+  src: url('/assets/BarlowCondensed-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'BarlowCondensed';
+  src: url('/assets/BarlowCondensed-SemiBold.ttf') format('truetype');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Barlow';
+  src: url('/assets/Barlow-Regular.ttf') format('truetype');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --vi-header: rgba(75, 75, 96, 0.9);
+  --vi-body: rgba(130, 127, 119, 0.88);
+  --vi-subtitle: #ccccd2;
+  --vi-mint: #8cfae2;
+  --vi-gold: #f3d36b;
+  --vi-star: #f7c76a;
+  --vi-green: #8ce3a3;
+  --vi-red: #f16b6b;
+  --vi-white: #eeeeee;
+  --vi-font-cond: 'BarlowCondensed', 'Segoe UI', system-ui, sans-serif;
+  --vi-font-ui: 'Barlow', 'Segoe UI', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: #ffffff;
+  font-family: var(--vi-font-cond);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 8-direction black stroke faithful to Radio-DIAL's viOutlined modifier */
+.vi-outlined {
+  text-shadow:
+    1.5px 0 0 #000,
+    -1.5px 0 0 #000,
+    0 1.5px 0 #000,
+    0 -1.5px 0 #000,
+    1.1px 1.1px 0 #000,
+    -1.1px 1.1px 0 #000,
+    1.1px -1.1px 0 #000,
+    -1.1px -1.1px 0 #000,
+    0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.vi-outlined-sm {
+  text-shadow:
+    1px 0 0 #000,
+    -1px 0 0 #000,
+    0 1px 0 #000,
+    0 -1px 0 #000,
+    0.8px 0.8px 0 #000,
+    -0.8px 0.8px 0 #000,
+    0.8px -0.8px 0 #000,
+    -0.8px -0.8px 0 #000;
+}
+
+.vi-outlined-lg {
+  text-shadow:
+    1.9px 0 0 #000,
+    -1.9px 0 0 #000,
+    0 1.9px 0 #000,
+    0 -1.9px 0 #000,
+    1.4px 1.4px 0 #000,
+    -1.4px 1.4px 0 #000,
+    1.4px -1.4px 0 #000,
+    -1.4px -1.4px 0 #000,
+    0 3px 10px rgba(0, 0, 0, 0.55);
+}
+
+.vi-overlay-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.vi-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  will-change: opacity;
+  transition: opacity 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vi-foreground {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  will-change: opacity, transform;
+  transition:
+    opacity 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 210ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: top center;
+}
+
+.vi-foreground.hidden-state {
+  opacity: 0;
+  transform: translate3d(0, -4px, 0) scale(0.988);
+}
+
+.vi-foreground.visible-state {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+/* Custom sleek scrollbars for Program Schedule & Settings */
+.vi-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.vi-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.vi-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+  border-radius: 3px;
+}
+
+@keyframes viSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vi-spin {
+  animation: viSpin 0.9s linear infinite;
+}
+
+@keyframes viSpectrumBounce {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes viSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes viCatSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes viCatSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vi-cat-enter-down {
+  animation: viCatSlideDown 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vi-cat-enter-up {
+  animation: viCatSlideUp 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vi-btn-plain {
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+  padding: 0;
+}
+
+.vi-keycap-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #000000;
+  border: 1.5px solid #000000;
+  font-family: var(--vi-font-ui);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+/* Settings page dark studio palette */
+.settings-shell {
+  width: 100%;
+  height: 100%;
+  background: #101118;
+  color: #f3f4f8;
+  font-family: var(--vi-font-ui);
+  display: flex;
+  overflow: hidden;
+  user-select: text;
+}

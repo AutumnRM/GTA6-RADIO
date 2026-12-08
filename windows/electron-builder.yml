@@ -1,0 +1,30 @@
+appId: com.radiodial.gta6hud.windows
+productName: Radio DIAL VI
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**/*
+  - resources/**/*
+  - native/bin/**/*
+asarUnpack:
+  - native/bin/**/*
+  - resources/**/*
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  icon: resources/icon.ico
+nsis:
+  artifactName: Radio-DIAL-VI-Setup-${version}.${ext}
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  installerIcon: resources/icon.ico
+  uninstallerIcon: resources/icon.ico
+  installerHeaderIcon: resources/icon.ico
+portable:
+  artifactName: Radio-DIAL-VI-Portable-${version}.${ext}

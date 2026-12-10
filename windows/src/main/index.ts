@@ -9,6 +9,7 @@ import {
   findTrackAtPosition,
   getStationLiveSnapshot
 } from '../shared/radioClock'
+import { resolveVehicleIdentity } from '../shared/vehicleIdentity'
 import type {
   ActivePlaybackMode,
   AppSettings,
@@ -51,6 +52,11 @@ if (!gotLock) {
   app.quit()
 }
 
+const OVERLAY_ENTER_MS = 220
+const OVERLAY_EXIT_MS = 180
+const OVERLAY_HIDE_FALLBACK_MS = 380
+const BACKDROP_READY_TIMEOUT_MS = 120
+
 class RadioDialApp {
   private store!: SettingsStore
   private windows = new WindowManager()
@@ -63,11 +69,19 @@ class RadioDialApp {
   private stations: GTARadioStation[] = []
   private overlayVisible = false
   private overlayOpening = false
+  private overlayClosing = false
   private cancelPendingOpen = false
   private holdSession = false
   private overlayOpenedAt = 0
   private presentationId = 0
   private backdropDataUrl: string | undefined = undefined
+  private backdropSeq = 0
+  private pendingBackdropWaiter: {
+    seq: number
+    resolve: () => void
+    timer: NodeJS.Timeout
+  } | null = null
+  private overlayHideTimer: NodeJS.Timeout | null = null
   private volumeBumpTick = 0
 
   private playback: ActivePlaybackMode = { kind: 'off' }
@@ -102,32 +116,13 @@ class RadioDialApp {
   private timelineTicker: NodeJS.Timeout | null = null
   private suppressAutoSwitchUntil = 0
 
-  private resolveOwnershipLabel(s: AppSettings): string {
-    switch (s.ownershipPreset) {
-      case 'registeredTo': {
-        const name = (s.ownershipText || '').trim()
-        return name ? `REGISTERED TO ${name.toUpperCase()}` : 'REGISTERED'
-      }
-      case 'stolen':
-        return 'STOLEN'
-      case 'unknown':
-        return 'UNKNOWN'
-      case 'rented':
-        return 'RENTED'
-      case 'custom':
-        return (s.ownershipText || '').trim().toUpperCase() || 'REGISTERED'
-      case 'registered':
-      default:
-        return 'REGISTERED'
-    }
-  }
-
   private applyIdentityTelemetry(s: AppSettings): void {
-    this.telemetry.brand = s.deviceBrand
-    this.telemetry.model = s.deviceModel
+    const identity = resolveVehicleIdentity(s)
+    this.telemetry.brand = identity.brand
+    this.telemetry.model = identity.model
     this.telemetry.brandLogo = s.brandLogo || 'rog'
     this.telemetry.ownershipPreset = s.ownershipPreset || 'registered'
-    this.telemetry.ownership = this.resolveOwnershipLabel(s)
+    this.telemetry.ownership = identity.ownership
   }
 
   init(): void {
@@ -387,12 +382,13 @@ class RadioDialApp {
       'telemetry',
       (data: Partial<VehicleHUDTelemetry> & { volumeChanged?: boolean }) => {
         const s = this.store.get()
+        const identity = resolveVehicleIdentity(s)
         this.telemetry = {
-          brand: s.deviceBrand,
-          model: s.deviceModel,
+          brand: identity.brand,
+          model: identity.model,
           brandLogo: s.brandLogo || 'rog',
           ownershipPreset: s.ownershipPreset || 'registered',
-          ownership: this.resolveOwnershipLabel(s),
+          ownership: identity.ownership,
           fuel: data.fuel ?? this.telemetry.fuel,
           cpu: data.cpu ?? this.telemetry.cpu,
           cpuTempC: data.cpuTempC ?? this.telemetry.cpuTempC,
@@ -478,16 +474,86 @@ class RadioDialApp {
     this.windows.broadcast('vi:state', this.getDynamicState())
   }
 
+  private clearOverlayHideTimer(): void {
+    if (this.overlayHideTimer) {
+      clearTimeout(this.overlayHideTimer)
+      this.overlayHideTimer = null
+    }
+  }
+
+  private clearPendingBackdropWaiter(): void {
+    if (this.pendingBackdropWaiter) {
+      clearTimeout(this.pendingBackdropWaiter.timer)
+      const resolve = this.pendingBackdropWaiter.resolve
+      this.pendingBackdropWaiter = null
+      resolve()
+    }
+  }
+
+  private waitForBackdropReady(seq: number): Promise<void> {
+    this.clearPendingBackdropWaiter()
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (this.pendingBackdropWaiter?.seq === seq) {
+          this.pendingBackdropWaiter = null
+        }
+        resolve()
+      }, BACKDROP_READY_TIMEOUT_MS)
+      this.pendingBackdropWaiter = { seq, resolve, timer }
+    })
+  }
+
+  private finishOverlayHide(): void {
+    this.clearOverlayHideTimer()
+    this.overlayClosing = false
+    if (this.overlayVisible || this.overlayOpening) return
+    this.windows.hideOverlay()
+  }
+
   private async showOverlay(holding: boolean): Promise<void> {
     if (this.overlayOpening) return
+    if (this.overlayVisible && !this.overlayClosing) {
+      this.windows.showOverlayOnCursorDisplay(!holding)
+      return
+    }
+    this.clearOverlayHideTimer()
+    this.windows.cancelOverlayOpacityAnimation()
+
+    const s = this.store.get()
+
+    // If re-invoked while the exit animation is still running, seamlessly reverse mid-flight
+    // without re-capturing a screenshot of our own fading overlay!
+    if (this.overlayClosing && this.windows.isOverlayVisible()) {
+      const canReuseBackdrop = s.blurMode !== 'gaussian' || Boolean(this.backdropDataUrl)
+      if (this.windows.isOverlayOnCursorDisplay() && canReuseBackdrop) {
+        this.overlayClosing = false
+        this.overlayVisible = true
+        this.holdSession = holding
+        this.overlayOpenedAt = Date.now()
+        this.presentationId++
+        this.windows.showOverlayOnCursorDisplay(!holding)
+        if (s.blurMode === 'acrylic') {
+          this.windows.animateOverlayOpacity(1, OVERLAY_ENTER_MS)
+        } else {
+          this.windows.setOverlayOpacity(1)
+        }
+        this.broadcastState()
+        return
+      }
+      // Monitor changed mid-close: hide cleanly before capturing the target monitor
+      this.overlayClosing = false
+      this.windows.hideOverlay()
+    }
+
     this.overlayOpening = true
+    this.overlayClosing = false
     this.cancelPendingOpen = false
     this.holdSession = holding
 
-    const s = this.store.get()
     const hwnd = this.windows.getOverlayHwnd()
 
     if (s.blurMode === 'gaussian') {
+      this.windows.setOverlayOpacity(1)
       if (hwnd) void this.native.setWindowAcrylic(hwnd, false)
       const bounds = this.windows.getCursorDisplayPhysicalBounds()
       const captured = await this.native.captureBackdrop(bounds)
@@ -499,17 +565,24 @@ class RadioDialApp {
         return
       }
       this.backdropDataUrl = captured || undefined
-      // Send backdrop ONLY to overlayWindow BEFORE revealing so WebGL finishes texture upload before frame 0!
-      this.windows.sendToOverlay('vi:backdrop', this.backdropDataUrl)
+      // Upload & blur the backdrop in WebGL while the window is still hidden and at opacity: 0
+      const seq = ++this.backdropSeq
+      const readyPromise = this.backdropDataUrl
+        ? this.waitForBackdropReady(seq)
+        : Promise.resolve()
+      this.windows.sendToOverlay('vi:backdrop', { dataUrl: this.backdropDataUrl, seq })
+      await readyPromise
     } else if (s.blurMode === 'acrylic') {
       this.backdropDataUrl = undefined
-      this.windows.sendToOverlay('vi:backdrop', undefined)
+      this.windows.sendToOverlay('vi:backdrop', { dataUrl: undefined, seq: ++this.backdropSeq })
+      this.windows.setOverlayOpacity(0)
       const alpha = Math.round(Math.min(220, Math.max(20, 48 + s.darkness * 150)))
       const tint = ((alpha & 0xff) << 24) | 0x00181210
-      if (hwnd) void this.native.setWindowAcrylic(hwnd, true, tint >>> 0)
+      if (hwnd) await this.native.setWindowAcrylic(hwnd, true, tint >>> 0)
     } else {
+      this.windows.setOverlayOpacity(1)
       this.backdropDataUrl = undefined
-      this.windows.sendToOverlay('vi:backdrop', undefined)
+      this.windows.sendToOverlay('vi:backdrop', { dataUrl: undefined, seq: ++this.backdropSeq })
       if (hwnd) void this.native.setWindowAcrylic(hwnd, false)
     }
 
@@ -521,38 +594,59 @@ class RadioDialApp {
       return
     }
 
+    this.overlayOpening = false
     this.overlayVisible = true
     this.holdSession = holding
     this.overlayOpenedAt = Date.now()
     this.presentationId++
-    this.windows.sendToOverlay('vi:state', this.getDynamicState())
-    // Give Chromium 16ms to paint the WebGL backdrop texture before revealing the window — eliminates opening hitch!
-    if (s.blurMode === 'gaussian') {
-      await new Promise((r) => setTimeout(r, 16))
-    }
 
-    this.overlayOpening = false
-    if (this.cancelPendingOpen) {
-      this.cancelPendingOpen = false
-      this.overlayVisible = false
-      this.holdSession = false
-      this.native.resetHotkeyLatch()
+    // Reveal the transparent (opacity: 0) window FIRST, then trigger the ease-in transition
+    // in the renderer so DWM never flashes a stale opaque frame before animating!
+    this.windows.showOverlayOnCursorDisplay(!holding)
+    this.broadcastState()
+
+    if (s.blurMode === 'acrylic') {
+      this.windows.animateOverlayOpacity(1, OVERLAY_ENTER_MS)
+    }
+  }
+
+  private dismissOverlay(immediate = false): void {
+    if (this.overlayOpening) {
+      this.cancelPendingOpen = true
+      this.clearPendingBackdropWaiter()
+    }
+    const wasVisibleOrShowing = this.overlayVisible || this.windows.isOverlayVisible()
+    this.overlayVisible = false
+    this.holdSession = false
+    this.native.resetHotkeyLatch()
+    this.clearOverlayHideTimer()
+    this.windows.cancelOverlayOpacityAnimation()
+
+    if (immediate || !wasVisibleOrShowing) {
+      this.overlayClosing = false
+      this.windows.hideOverlay()
       this.broadcastState()
       return
     }
 
-    this.windows.showOverlayOnCursorDisplay(!holding)
-  }
-
-  private dismissOverlay(): void {
-    if (this.overlayOpening) {
-      this.cancelPendingOpen = true
-    }
-    this.overlayVisible = false
-    this.holdSession = false
-    this.native.resetHotkeyLatch()
-    this.windows.hideOverlay()
+    // Smooth ease-out: immediately release mouse/focus so the desktop/game is interactive during fade-out
+    this.overlayClosing = true
+    this.windows.setOverlayInteractive(false)
     this.broadcastState()
+
+    const s = this.store.get()
+    if (s.blurMode === 'acrylic') {
+      this.windows.animateOverlayOpacity(0, OVERLAY_EXIT_MS, () => {
+        if (!this.overlayVisible && !this.overlayOpening && this.overlayClosing) {
+          this.finishOverlayHide()
+        }
+      })
+    }
+
+    // Fallback safety timer guarantees the window hides even if the renderer misses transitionend
+    this.overlayHideTimer = setTimeout(() => {
+      this.finishOverlayHide()
+    }, OVERLAY_HIDE_FALLBACK_MS)
   }
 
   private async playGTARadio(
@@ -798,6 +892,22 @@ class RadioDialApp {
   private registerIpc(): void {
     ipcMain.handle('vi:get-state', () => this.getSnapshot())
     ipcMain.handle('vi:dismiss-overlay', () => this.dismissOverlay())
+    ipcMain.on('vi:backdrop-ready', (_e, seq: number) => {
+      if (this.pendingBackdropWaiter && this.pendingBackdropWaiter.seq === seq) {
+        this.clearPendingBackdropWaiter()
+      }
+    })
+    ipcMain.on('vi:overlay-hidden', (_e, presentationId: number) => {
+      if (
+        !this.overlayVisible &&
+        !this.overlayOpening &&
+        this.overlayClosing &&
+        presentationId === this.presentationId &&
+        this.store.get().blurMode !== 'acrylic'
+      ) {
+        this.finishOverlayHide()
+      }
+    })
     ipcMain.handle('vi:keep-overlay-open', () => {
       this.holdSession = false
       this.native.lockHotkeyOpen()
@@ -1014,6 +1124,9 @@ class RadioDialApp {
 
   shutdown(): void {
     this.windows.setQuitting(true)
+    this.clearOverlayHideTimer()
+    this.clearPendingBackdropWaiter()
+    this.windows.cancelOverlayOpacityAnimation()
     if (this.timelineTicker) {
       clearInterval(this.timelineTicker)
       this.timelineTicker = null

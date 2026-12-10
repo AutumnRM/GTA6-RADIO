@@ -15,7 +15,9 @@ export interface VIRadioAPI {
   onState: (cb: (state: OverlayDynamicState) => void) => () => void
   onCatalog: (cb: (stations: GTARadioStation[]) => void) => () => void
   onNav: (cb: (action: NativeNavAction) => void) => () => void
-  onBackdrop: (cb: (dataUrl: string | undefined) => void) => () => void
+  onBackdrop: (cb: (payload: { dataUrl: string | undefined; seq: number }) => void) => () => void
+  notifyBackdropReady: (seq: number) => void
+  notifyOverlayHidden: (presentationId: number) => void
   setAudioOutput: (deviceId?: string) => Promise<void>
   dismissOverlay: () => Promise<void>
   keepOverlayOpen: () => Promise<void>
@@ -81,10 +83,15 @@ const api: VIRadioAPI = {
     return () => ipcRenderer.removeListener('vi:nav', handler)
   },
   onBackdrop: (cb) => {
-    const handler = (_e: Electron.IpcRendererEvent, dataUrl: string | undefined) => cb(dataUrl)
+    const handler = (
+      _e: Electron.IpcRendererEvent,
+      payload: { dataUrl: string | undefined; seq: number }
+    ) => cb(payload)
     ipcRenderer.on('vi:backdrop', handler)
     return () => ipcRenderer.removeListener('vi:backdrop', handler)
   },
+  notifyBackdropReady: (seq) => ipcRenderer.send('vi:backdrop-ready', seq),
+  notifyOverlayHidden: (presentationId) => ipcRenderer.send('vi:overlay-hidden', presentationId),
   setAudioOutput: (deviceId) => ipcRenderer.invoke('vi:set-audio-output', deviceId),
   dismissOverlay: () => ipcRenderer.invoke('vi:dismiss-overlay'),
   keepOverlayOpen: () => ipcRenderer.invoke('vi:keep-overlay-open'),

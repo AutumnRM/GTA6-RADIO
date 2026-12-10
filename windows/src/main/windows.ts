@@ -22,6 +22,8 @@ export class WindowManager {
   private miniOriginStart: { x: number; y: number } | null = null
   private quitting = false
   private lastOverlayDisplayId: number | null = null
+  private overlayNativeOpacity = 1
+  private overlayOpacityTimer: NodeJS.Timeout | null = null
 
   setQuitting(value: boolean): void {
     this.quitting = value
@@ -61,10 +63,12 @@ export class WindowManager {
         preload: this.preloadPath,
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: false
+        sandbox: false,
+        backgroundThrottling: false
       }
     })
 
+    this.lastOverlayDisplayId = primary.id
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
     loadRendererRoute(win, 'overlay')
@@ -76,6 +80,7 @@ export class WindowManager {
     })
 
     win.on('closed', () => {
+      this.cancelOverlayOpacityAnimation()
       this.overlayWindow = null
     })
 
@@ -179,6 +184,76 @@ export class WindowManager {
     return buf.readUInt32LE(0)
   }
 
+  isOverlayVisible(): boolean {
+    return Boolean(this.overlayWindow && !this.overlayWindow.isDestroyed() && this.overlayWindow.isVisible())
+  }
+
+  isOverlayOnCursorDisplay(): boolean {
+    const cursor = screen.getCursorScreenPoint()
+    const display = screen.getDisplayNearestPoint(cursor)
+    return this.lastOverlayDisplayId === display.id
+  }
+
+  setOverlayInteractive(interactive: boolean, focusOverlay?: boolean): void {
+    if (!this.overlayWindow || this.overlayWindow.isDestroyed()) return
+    this.overlayWindow.setIgnoreMouseEvents(!interactive)
+    if (!interactive) {
+      this.overlayWindow.setFocusable(false)
+    } else if (focusOverlay !== undefined) {
+      this.overlayWindow.setFocusable(focusOverlay)
+    }
+  }
+
+  cancelOverlayOpacityAnimation(): void {
+    if (this.overlayOpacityTimer) {
+      clearInterval(this.overlayOpacityTimer)
+      this.overlayOpacityTimer = null
+    }
+  }
+
+  setOverlayOpacity(opacity: number): void {
+    this.cancelOverlayOpacityAnimation()
+    if (!this.overlayWindow || this.overlayWindow.isDestroyed()) return
+    const clamped = Math.min(1, Math.max(0, opacity))
+    if (Math.abs(clamped - this.overlayNativeOpacity) < 0.001) return
+    this.overlayNativeOpacity = clamped
+    this.overlayWindow.setOpacity(clamped)
+  }
+
+  animateOverlayOpacity(target: number, durationMs: number, onComplete?: () => void): void {
+    this.cancelOverlayOpacityAnimation()
+    if (!this.overlayWindow || this.overlayWindow.isDestroyed()) {
+      onComplete?.()
+      return
+    }
+    const clampedTarget = Math.min(1, Math.max(0, target))
+    const startVal = this.overlayNativeOpacity
+    if (durationMs <= 0 || Math.abs(clampedTarget - startVal) < 0.001) {
+      this.setOverlayOpacity(clampedTarget)
+      onComplete?.()
+      return
+    }
+    const startTime = Date.now()
+    const easing = clampedTarget > startVal
+      ? (t: number) => 1 - Math.pow(1 - t, 3) // ease-out on enter
+      : (t: number) => t * t * (3 - 2 * t) // smoothstep ease-in-out on exit
+
+    this.overlayOpacityTimer = setInterval(() => {
+      if (!this.overlayWindow || this.overlayWindow.isDestroyed()) {
+        this.cancelOverlayOpacityAnimation()
+        return
+      }
+      const raw = Math.min(1, (Date.now() - startTime) / durationMs)
+      const val = startVal + (clampedTarget - startVal) * easing(raw)
+      this.overlayNativeOpacity = val
+      this.overlayWindow.setOpacity(val)
+      if (raw >= 1) {
+        this.cancelOverlayOpacityAnimation()
+        onComplete?.()
+      }
+    }, 16)
+  }
+
   showOverlayOnCursorDisplay(focusOverlay = true): void {
     if (!this.overlayWindow || this.overlayWindow.isDestroyed()) return
     const cursor = screen.getCursorScreenPoint()
@@ -188,13 +263,16 @@ export class WindowManager {
       this.lastOverlayDisplayId = display.id
       this.overlayWindow.setBounds(display.bounds, false)
     }
-    // In hold-Alt mode, mark window non-focusable (WS_EX_NOACTIVATE) so even mouse clicks never steal game focus!
+    // Re-enable pointer hit-testing and set focusability (non-focusable in hold-Alt mode so games keep focus)
+    this.overlayWindow.setIgnoreMouseEvents(false)
     this.overlayWindow.setFocusable(focusOverlay)
     this.overlayWindow.setAlwaysOnTop(true, 'screen-saver')
     if (focusOverlay) {
-      this.overlayWindow.show()
+      if (!this.overlayWindow.isVisible()) {
+        this.overlayWindow.show()
+      }
       this.overlayWindow.focus()
-    } else {
+    } else if (!this.overlayWindow.isVisible()) {
       this.overlayWindow.showInactive()
     }
   }
@@ -221,10 +299,12 @@ export class WindowManager {
   }
 
   hideOverlay(): void {
+    this.cancelOverlayOpacityAnimation()
     if (!this.overlayWindow || this.overlayWindow.isDestroyed()) return
     if (this.overlayWindow.isVisible()) {
       this.overlayWindow.hide()
     }
+    this.overlayWindow.setIgnoreMouseEvents(false)
   }
 
   syncMiniVisibility(settings: AppSettings, gtaActive: boolean): void {

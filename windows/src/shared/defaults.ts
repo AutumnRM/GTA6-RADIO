@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   brandLogo: 'rog',
   ownershipPreset: 'registered',
   ownershipText: '',
+  ownershipDisplayMode: 'ownership',
   shortcutEnabled: true,
   shortcut: {
     alt: true,

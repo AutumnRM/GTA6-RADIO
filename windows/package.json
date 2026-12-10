@@ -1,6 +1,6 @@
 {
   "name": "radio-dial-windows-gta6",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "GTA6-style VI Radio HUD for Windows with 25 GTA6 stations, 3-page Vehicle HUD, Vehicle Quick Controls, and Apple Music integration",
   "main": "./out/main/index.js",
   "scripts": {

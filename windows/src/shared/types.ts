@@ -114,6 +114,8 @@ export type OwnershipPreset =
   | 'rented'
   | 'custom'
 
+export type OwnershipDisplayMode = 'ownership' | 'devicePrefix'
+
 export type NativeNavAction =
   | 'left'
   | 'right'
@@ -133,6 +135,7 @@ export interface AppSettings {
   brandLogo: BrandLogoId
   ownershipPreset: OwnershipPreset
   ownershipText: string
+  ownershipDisplayMode: OwnershipDisplayMode
   shortcutEnabled: boolean
   shortcut: HotkeyBinding
   toggleMode: boolean

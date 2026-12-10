@@ -37,9 +37,15 @@ import { ProgramGuideSidebar } from './ProgramGuideSidebar'
 import { StationCarousel } from './StationCarousel'
 import { VehicleHUD } from './VehicleHUD'
 
+const OVERLAY_EXIT_MS = 180
+
 export const OverlayApp: React.FC = () => {
   const [snapshot, setSnapshot] = useState<OverlayStateSnapshot | null>(null)
-  const [backdropUrl, setBackdropUrl] = useState<string | undefined>(undefined)
+  const [backdrop, setBackdrop] = useState<{ url: string | undefined; seq: number }>({
+    url: undefined,
+    seq: 0
+  })
+  const [isShown, setIsShown] = useState(false)
   const [category, setCategory] = useState<VIRadioCategory>('radio')
   const [catDirection, setCatDirection] = useState<'up' | 'down'>('down')
   const [catAnimKey, setCatAnimKey] = useState(0)
@@ -51,6 +57,9 @@ export const OverlayApp: React.FC = () => {
   const [hudPosition, setHudPosition] = useState(0)
   const [hintsVisible, setHintsVisible] = useState(false)
   const [viewport, setViewport] = useState({ w: window.innerWidth, h: window.innerHeight })
+  const foregroundRef = useRef<HTMLDivElement | null>(null)
+  const isShownRef = useRef(false)
+  const wasLogicalVisibleRef = useRef(false)
   const programListHoveredRef = useRef(false)
   const hintTimerRef = useRef<number | null>(null)
   const lastPresentationRef = useRef(-1)
@@ -76,13 +85,112 @@ export const OverlayApp: React.FC = () => {
     const unsubCatalog = window.viRadio.onCatalog((stations) =>
       setSnapshot((prev) => (prev ? { ...prev, stations } : prev))
     )
-    const unsubBackdrop = window.viRadio.onBackdrop((url) => setBackdropUrl(url))
+    const unsubBackdrop = window.viRadio.onBackdrop(({ dataUrl, seq }) =>
+      setBackdrop({ url: dataUrl, seq })
+    )
     return () => {
       unsubState()
       unsubCatalog()
       unsubBackdrop()
     }
   }, [])
+
+  const handleBackdropReady = useCallback((seq: number) => {
+    window.viRadio.notifyBackdropReady(seq)
+  }, [])
+
+  // Coordinate smooth ease-in / ease-out animation with main-process BrowserWindow show/hide:
+  // - On enter: wait 2 rAFs after ShowWindow so Chromium commits a transparent frame first, then transition 0 -> 1.
+  // - On exit: transition 1 -> 0, then wait 2 rAFs at opacity: 0 before notifying main to call win.hide() so DWM
+  //   caches a fully transparent surface (eliminating the full-screen stale-frame flash on next open!).
+  useEffect(() => {
+    if (!snapshot) return
+    let cancelled = false
+    let raf1: number | null = null
+    let raf2: number | null = null
+    let exitTimer: number | null = null
+    const el = foregroundRef.current
+    let onTransitionEnd: ((e: TransitionEvent) => void) | null = null
+
+    const cancelRafs = () => {
+      if (raf1 !== null) {
+        window.cancelAnimationFrame(raf1)
+        raf1 = null
+      }
+      if (raf2 !== null) {
+        window.cancelAnimationFrame(raf2)
+        raf2 = null
+      }
+    }
+
+    if (snapshot.visible) {
+      wasLogicalVisibleRef.current = true
+      if (!isShownRef.current) {
+        raf1 = window.requestAnimationFrame(() => {
+          raf1 = null
+          if (cancelled) return
+          raf2 = window.requestAnimationFrame(() => {
+            raf2 = null
+            if (cancelled) return
+            isShownRef.current = true
+            setIsShown(true)
+          })
+        })
+      }
+    } else if (wasLogicalVisibleRef.current) {
+      wasLogicalVisibleRef.current = false
+      const closingPresentationId = snapshot.presentationId
+      const wasShown = isShownRef.current
+      isShownRef.current = false
+      setIsShown(false)
+
+      let notified = false
+      const notifyAfterTransparentCommit = () => {
+        if (cancelled || notified) return
+        notified = true
+        if (exitTimer !== null) {
+          window.clearTimeout(exitTimer)
+          exitTimer = null
+        }
+        if (el && onTransitionEnd) {
+          el.removeEventListener('transitionend', onTransitionEnd)
+          onTransitionEnd = null
+        }
+        raf1 = window.requestAnimationFrame(() => {
+          raf1 = null
+          if (cancelled) return
+          raf2 = window.requestAnimationFrame(() => {
+            raf2 = null
+            if (cancelled) return
+            window.viRadio.notifyOverlayHidden(closingPresentationId)
+          })
+        })
+      }
+
+      if (!wasShown || !el) {
+        notifyAfterTransparentCommit()
+      } else {
+        onTransitionEnd = (e: TransitionEvent) => {
+          if (e.target === el && e.propertyName === 'opacity') {
+            notifyAfterTransparentCommit()
+          }
+        }
+        el.addEventListener('transitionend', onTransitionEnd)
+        exitTimer = window.setTimeout(notifyAfterTransparentCommit, OVERLAY_EXIT_MS + 40)
+      }
+    }
+
+    return () => {
+      cancelled = true
+      cancelRafs()
+      if (exitTimer !== null) {
+        window.clearTimeout(exitTimer)
+      }
+      if (el && onTransitionEnd) {
+        el.removeEventListener('transitionend', onTransitionEnd)
+      }
+    }
+  }, [snapshot?.visible, snapshot?.presentationId])
 
   // Order visible stations (excluding user-hidden ones), with favorites pinned first
   const orderedStations = useMemo<GTARadioStation[]>(() => {
@@ -536,7 +644,7 @@ export const OverlayApp: React.FC = () => {
         : false
 
   const darkness = snapshot.settings.darkness
-  const useGaussianPhoto = snapshot.settings.blurMode === 'gaussian' && Boolean(backdropUrl)
+  const useGaussianPhoto = snapshot.settings.blurMode === 'gaussian'
 
   const handleRightPowerClick = () => {
     handleNavAction('confirm')
@@ -545,34 +653,40 @@ export const OverlayApp: React.FC = () => {
   return (
     <div
       className="vi-overlay-root"
-      onWheel={handleWheel}
-      onClick={() => void window.viRadio.dismissOverlay()}
+      onWheel={(e) => {
+        if (snapshot.visible) handleWheel(e)
+      }}
+      onClick={() => {
+        if (snapshot.visible) void window.viRadio.dismissOverlay()
+      }}
     >
       {/* Layer 1: True desktop optical bokeh + macro-edge-only chromatic aberration */}
-      {useGaussianPhoto && backdropUrl ? (
+      {useGaussianPhoto ? (
         <GTA6BlurBackdrop
-          imageUrl={backdropUrl}
-          visible={snapshot.visible}
+          imageUrl={backdrop.url}
+          backdropSeq={backdrop.seq}
+          visible={isShown}
           blurStrength={snapshot.settings.blurStrength}
           chromaticAberration={snapshot.settings.chromaticAberration ?? 0.65}
           darkness={darkness}
+          onFrameReady={handleBackdropReady}
         />
       ) : (
         <div
-          className="vi-backdrop"
+          className={`vi-backdrop ${isShown ? 'visible-state' : 'hidden-state'}`}
           style={{
             background:
               snapshot.settings.blurMode === 'acrylic'
                 ? `rgba(14, 15, 22, ${(0.12 + darkness * 0.4).toFixed(2)})`
-                : `radial-gradient(ellipse at top center, rgba(22,24,36,${(0.32 + darkness * 0.5).toFixed(2)}), rgba(8,9,14,${(0.46 + darkness * 0.42).toFixed(2)}))`,
-            opacity: snapshot.visible ? 1 : 0
+                : `radial-gradient(ellipse at top center, rgba(22,24,36,${(0.32 + darkness * 0.5).toFixed(2)}), rgba(8,9,14,${(0.46 + darkness * 0.42).toFixed(2)}))`
           }}
         />
       )}
 
       {/* Layer 2: Sharp foreground GTA6 HUD */}
       <div
-        className={`vi-foreground ${snapshot.visible ? 'visible-state' : 'hidden-state'}`}
+        ref={foregroundRef}
+        className={`vi-foreground ${isShown ? 'visible-state' : 'hidden-state'}`}
         style={{
           display: 'flex',
           flexDirection: 'column',

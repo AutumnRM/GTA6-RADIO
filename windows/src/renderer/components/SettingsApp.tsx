@@ -20,7 +20,13 @@ import {
   X
 } from 'lucide-react'
 import { extractBilibiliBvid } from '../../shared/bilibiliCatalog'
-import type { AppSettings, HotkeyBinding, OverlayStateSnapshot } from '../../shared/types'
+import type {
+  AppSettings,
+  HotkeyBinding,
+  OverlayStateSnapshot,
+  OwnershipDisplayMode
+} from '../../shared/types'
+import { resolveVehicleIdentity } from '../../shared/vehicleIdentity'
 import { StationLogo } from './StationLogo'
 
 type SettingsTab = 'general' | 'vehicle' | 'radio' | 'appleMusic'
@@ -461,16 +467,70 @@ export const SettingsApp: React.FC = () => {
                   ))}
                 </div>
                 {(s.ownershipPreset === 'registeredTo' || s.ownershipPreset === 'custom') && (
-                  <input
-                    style={{ ...inputStyle, width: '100%' }}
-                    placeholder={
-                      s.ownershipPreset === 'registeredTo'
-                        ? '输入机主名，例如 Alan（将显示 REGISTERED TO ALAN）'
-                        : '输入自定义 Ownership 显示文案'
-                    }
-                    value={s.ownershipText || ''}
-                    onChange={(e) => patch({ ownershipText: e.target.value })}
-                  />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {s.ownershipPreset === 'registeredTo' && (
+                      <div>
+                        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', marginBottom: 6 }}>
+                          机主名显示模式
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          {(
+                            [
+                              ['ownership', '归属权处显示（REGISTERED TO ...）'],
+                              ['devicePrefix', "设备名前缀（xxx's 设备名 · 归属权显示 REGISTERED）"]
+                            ] as Array<[OwnershipDisplayMode, string]>
+                          ).map(([mode, label]) => (
+                            <button
+                              key={mode}
+                              type="button"
+                              style={(s.ownershipDisplayMode || 'ownership') === mode ? primaryBtn : ghostBtn}
+                              onClick={() => patch({ ownershipDisplayMode: mode })}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    <input
+                      style={{ ...inputStyle, width: '100%' }}
+                      placeholder={
+                        s.ownershipPreset === 'registeredTo'
+                          ? (s.ownershipDisplayMode || 'ownership') === 'devicePrefix'
+                            ? `输入机主名，例如 Alan（设备名将显示 Alan's ${s.deviceModel || '设备名'}，归属权显示 REGISTERED）`
+                            : '输入机主名，例如 Alan（将显示 REGISTERED TO ALAN）'
+                          : '输入自定义 Ownership 显示文案'
+                      }
+                      value={s.ownershipText || ''}
+                      onChange={(e) => patch({ ownershipText: e.target.value })}
+                    />
+                    {s.ownershipPreset === 'registeredTo' && (() => {
+                      const preview = resolveVehicleIdentity(s)
+                      return (
+                        <div
+                          style={{
+                            fontSize: 12,
+                            color: 'rgba(255,255,255,0.62)',
+                            padding: '8px 10px',
+                            borderRadius: 6,
+                            background: 'rgba(255,255,255,0.04)',
+                            border: '1px solid rgba(255,255,255,0.08)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: 12,
+                            flexWrap: 'wrap'
+                          }}
+                        >
+                          <span>
+                            设备标题：<strong style={{ color: '#fff' }}>{preview.model || '—'}</strong>
+                          </span>
+                          <span>
+                            Ownership：<strong style={{ color: '#8CFAE2' }}>{preview.ownership}</strong>
+                          </span>
+                        </div>
+                      )
+                    })()}
+                  </div>
                 )}
               </div>
             </div>

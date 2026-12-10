@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 
 interface GTA6BlurBackdropProps {
-  imageUrl: string
+  imageUrl: string | undefined
+  backdropSeq: number
   visible: boolean
   blurStrength: number
   chromaticAberration: number
   darkness: number
+  onFrameReady?: (seq: number) => void
 }
 
 const VERTEX_SHADER = `
@@ -164,10 +166,12 @@ function createRenderTarget(gl: WebGLRenderingContext, width: number, height: nu
 
 export const GTA6BlurBackdrop: React.FC<GTA6BlurBackdropProps> = ({
   imageUrl,
+  backdropSeq,
   visible,
   blurStrength,
   chromaticAberration,
-  darkness
+  darkness,
+  onFrameReady
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const glStateRef = useRef<{
@@ -179,6 +183,10 @@ export const GTA6BlurBackdrop: React.FC<GTA6BlurBackdropProps> = ({
     rtB: { fbo: WebGLFramebuffer; tex: WebGLTexture; width: number; height: number }
     hasImage: boolean
   } | null>(null)
+  const lastDrawnUrlRef = useRef<string | undefined>(undefined)
+  const onFrameReadyRef = useRef(onFrameReady)
+  onFrameReadyRef.current = onFrameReady
+  const [hasImage, setHasImage] = useState(false)
   const [fallbackCss, setFallbackCss] = useState(false)
 
   useEffect(() => {
@@ -310,31 +318,76 @@ export const GTA6BlurBackdrop: React.FC<GTA6BlurBackdropProps> = ({
   }
 
   useEffect(() => {
-    if (fallbackCss || !imageUrl) return
+    if (backdropSeq <= 0) return
+    if (!imageUrl) {
+      lastDrawnUrlRef.current = undefined
+      if (glStateRef.current) glStateRef.current.hasImage = false
+      setHasImage(false)
+      onFrameReadyRef.current?.(backdropSeq)
+      return
+    }
+
+    if (fallbackCss) {
+      let cancelled = false
+      const img = new Image()
+      img.onload = () => {
+        if (cancelled) return
+        setHasImage(true)
+        onFrameReadyRef.current?.(backdropSeq)
+      }
+      img.onerror = () => {
+        if (cancelled) return
+        onFrameReadyRef.current?.(backdropSeq)
+      }
+      img.src = imageUrl
+      return () => {
+        cancelled = true
+      }
+    }
+
+    const state = glStateRef.current
+    if (state && state.hasImage && lastDrawnUrlRef.current === imageUrl) {
+      drawFrame()
+      state.gl.flush()
+      onFrameReadyRef.current?.(backdropSeq)
+      return
+    }
+
     let cancelled = false
     const img = new Image()
     img.onload = () => {
       if (cancelled) return
-      const state = glStateRef.current
-      if (!state) return
-      state.gl.bindTexture(state.gl.TEXTURE_2D, state.srcTex)
-      state.gl.texImage2D(
-        state.gl.TEXTURE_2D,
+      const cur = glStateRef.current
+      if (!cur) {
+        onFrameReadyRef.current?.(backdropSeq)
+        return
+      }
+      cur.gl.bindTexture(cur.gl.TEXTURE_2D, cur.srcTex)
+      cur.gl.texImage2D(
+        cur.gl.TEXTURE_2D,
         0,
-        state.gl.RGBA,
-        state.gl.RGBA,
-        state.gl.UNSIGNED_BYTE,
+        cur.gl.RGBA,
+        cur.gl.RGBA,
+        cur.gl.UNSIGNED_BYTE,
         img
       )
-      state.hasImage = true
+      cur.hasImage = true
+      lastDrawnUrlRef.current = imageUrl
       drawFrame()
+      cur.gl.flush()
+      setHasImage(true)
+      onFrameReadyRef.current?.(backdropSeq)
+    }
+    img.onerror = () => {
+      if (cancelled) return
+      onFrameReadyRef.current?.(backdropSeq)
     }
     img.src = imageUrl
     return () => {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imageUrl, fallbackCss])
+  }, [imageUrl, backdropSeq, fallbackCss])
 
   useEffect(() => {
     if (!fallbackCss) {
@@ -343,33 +396,44 @@ export const GTA6BlurBackdrop: React.FC<GTA6BlurBackdropProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blurStrength, chromaticAberration, darkness, fallbackCss])
 
+  const stateClass = visible ? 'visible-state' : 'hidden-state'
+
   if (fallbackCss) {
     const blurPx = Math.round(8 + blurStrength * 26)
     return (
-      <div className="vi-backdrop" style={{ opacity: visible ? 1 : 0, overflow: 'hidden' }}>
-        <img
-          src={imageUrl}
-          alt=""
-          draggable={false}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            transform: 'scale(1.06)',
-            filter: `blur(${blurPx}px) brightness(${(1 - darkness * 0.55).toFixed(2)})`
-          }}
-        />
+      <div className={`vi-backdrop ${stateClass}`} style={{ overflow: 'hidden' }}>
+        {imageUrl && hasImage ? (
+          <img
+            src={imageUrl}
+            alt=""
+            draggable={false}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              transform: 'scale(1.06)',
+              filter: `blur(${blurPx}px) brightness(${(1 - darkness * 0.55).toFixed(2)})`
+            }}
+          />
+        ) : (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: `radial-gradient(ellipse at top center, rgba(22,24,36,${(0.32 + darkness * 0.5).toFixed(2)}), rgba(8,9,14,${(0.46 + darkness * 0.42).toFixed(2)}))`
+            }}
+          />
+        )}
       </div>
     )
   }
 
   return (
     <div
-      className="vi-backdrop"
+      className={`vi-backdrop ${stateClass}`}
       style={{
-        opacity: visible ? 1 : 0,
         overflow: 'hidden'
       }}
     >
@@ -378,14 +442,17 @@ export const GTA6BlurBackdrop: React.FC<GTA6BlurBackdropProps> = ({
         style={{
           width: '100%',
           height: '100%',
-          display: 'block'
+          display: 'block',
+          opacity: hasImage ? 1 : 0
         }}
       />
       <div
         style={{
           position: 'absolute',
           inset: 0,
-          background: `linear-gradient(to bottom, rgba(12,14,22,${(0.14 + darkness * 0.34).toFixed(2)}), rgba(10,10,14,${(0.04 + darkness * 0.18).toFixed(2)}) 45%, rgba(8,9,14,${(0.18 + darkness * 0.3).toFixed(2)}))`
+          background: hasImage
+            ? `linear-gradient(to bottom, rgba(12,14,22,${(0.14 + darkness * 0.34).toFixed(2)}), rgba(10,10,14,${(0.04 + darkness * 0.18).toFixed(2)}) 45%, rgba(8,9,14,${(0.18 + darkness * 0.3).toFixed(2)}))`
+            : `radial-gradient(ellipse at top center, rgba(22,24,36,${(0.32 + darkness * 0.5).toFixed(2)}), rgba(8,9,14,${(0.46 + darkness * 0.42).toFixed(2)}))`
         }}
       />
     </div>
